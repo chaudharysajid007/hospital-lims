@@ -28,3 +28,8 @@ export const login = async (req, res, next) => {
     next(err);
   }
 };
+
+export const getMe = (req, res) => {
+  const { _id, name, email, role } = req.user;
+  res.json({ user: { id: _id, name, email, role } });
+};
