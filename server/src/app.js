@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
+import authRoutes from './routes/authRoutes.js';
 
 const app = express();
 
@@ -16,7 +17,10 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
 
+app.use('/api/auth', authRoutes);
+
 app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
+
 
 app.use((err, req, res, next) => {
   console.error(err);
