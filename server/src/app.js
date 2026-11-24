@@ -13,6 +13,7 @@ import queueRoutes from './routes/queueRoutes.js';
 import resultRoutes from './routes/resultRoutes.js';
 import processedRoutes from './routes/processedRoutes.js';
 import trackRoutes from './routes/trackRoutes.js';
+import reportRoutes from './routes/reportRoutes.js';
 
 const app = express();
 
@@ -36,6 +37,7 @@ app.use('/api/queue', queueRoutes);
 app.use('/api/results', resultRoutes);
 app.use('/api/processed', processedRoutes);
 app.use('/api/track', trackRoutes);
+app.use('/api/reports', reportRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
 

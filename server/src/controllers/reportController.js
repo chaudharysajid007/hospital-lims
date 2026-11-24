@@ -1,0 +1,83 @@
+import Report from '../models/Report.js';
+import Order from '../models/Order.js';
+import OrderTest from '../models/OrderTest.js';
+import Result from '../models/Result.js';
+import Patient from '../models/Patient.js';
+import { generateReportPdf } from '../services/pdfService.js';
+
+export const createReport = async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ orderId: req.params.orderId }).populate('patient');
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const tests = await OrderTest.find({ order: order._id });
+    const notDone = tests.filter((t) => t.status !== 'completed');
+    if (tests.length === 0 || notDone.length > 0) {
+      const names = notDone.map((t) => `${t.testSnapshot.name} (${t.status})`).join(', ');
+      return res.status(409).json({
+        message: `All tests must be completed first. Not ready: ${names || 'no tests'}`,
+      });
+    }
+
+    const results = await Result.find({ order: order._id, status: 'final' }).sort({ createdAt: 1 });
+    if (results.length !== tests.length) {
+      return res.status(409).json({ message: 'Some tests have no finalized result' });
+    }
+
+    let report = await Report.findOne({ order: order._id });
+
+    if (report && report.status !== 'rejected') {
+      return res.status(409).json({
+        message: `A report already exists (status: ${report.status})`,
+      });
+    }
+
+    if (!report) {
+      report = new Report({ order: order._id });
+    }
+
+    const version = report.versions.length + 1;
+    if (!report.reportId) {
+      await report.validate();
+    }
+
+    const pdfPath = await generateReportPdf({
+      reportId: report.reportId,
+      version,
+      patient: order.patient,
+      order,
+      results,
+    });
+
+    report.versions.push({
+      version,
+      pdfPath,
+      createdBy: req.user._id,
+      resultIds: results.map((r) => r._id),
+    });
+    report.status = 'under_validation';
+    await report.save();
+
+    res.status(201).json({ report });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getReport = async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ orderId: req.params.orderId });
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const report = await Report.findOne({ order: order._id })
+      .populate('versions.createdBy', 'name')
+      .populate('decisions.by', 'name')
+      .populate('approvedBy', 'name');
+
+    if (!report) return res.status(404).json({ message: 'No report for this order yet' });
+
+    res.json({ report });
+  } catch (err) {
+    next(err);
+  }
+};
