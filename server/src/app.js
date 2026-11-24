@@ -8,6 +8,7 @@ import userRoutes from './routes/userRoutes.js';
 import patientRoutes from './routes/patientRoutes.js';
 import catalogRoutes from './routes/catalogRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
+import receivingRoutes from './routes/receivingRoutes.js';
 
 const app = express();
 
@@ -26,6 +27,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/patients', patientRoutes);
 app.use('/api/catalog', catalogRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/receiving', receivingRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
 
