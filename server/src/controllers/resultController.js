@@ -1,3 +1,4 @@
+import Report from '../models/Report.js';
 import Result from '../models/Result.js';
 import OrderTest from '../models/OrderTest.js';
 import Order from '../models/Order.js';
@@ -22,6 +23,34 @@ const computeFlag = (value, low, high) => {
   return 'normal';
 };
 
+const canWork = (req, ot) => {
+  const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+  return isAdmin || String(ot.startedBy) === String(req.user._id);
+};
+
+const saveOrCreate = async (req, ot, existing, fields) => {
+  const entry = { action: 'saved', by: req.user._id, at: new Date() };
+
+  if (existing) {
+    Object.assign(existing, fields);
+    existing.history.push(entry);
+    return existing.save();
+  }
+
+  return Result.create({
+    orderTest: ot._id,
+    order: ot.order,
+    testSnapshot: {
+      code: ot.testSnapshot.code,
+      name: ot.testSnapshot.name,
+      templateType: ot.testSnapshot.templateType,
+    },
+    ...fields,
+    enteredBy: req.user._id,
+    history: [entry],
+  });
+};
+
 export const saveNumericDraft = async (req, res, next) => {
   try {
     const ot = await OrderTest.findById(req.params.orderTestId);
@@ -40,8 +69,7 @@ export const saveNumericDraft = async (req, res, next) => {
       return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
     }
 
-    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
-    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+    if (!canWork(req, ot)) {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
@@ -87,35 +115,13 @@ export const saveNumericDraft = async (req, res, next) => {
       });
     }
 
-    const entry = { action: 'saved', by: req.user._id, at: new Date() };
-    let result;
-
-    if (existing) {
-      existing.numericValues = numericValues;
-      existing.comment = comment;
-      existing.history.push(entry);
-      result = await existing.save();
-    } else {
-      result = await Result.create({
-        orderTest: ot._id,
-        order: ot.order,
-        testSnapshot: {
-          code: ot.testSnapshot.code,
-          name: ot.testSnapshot.name,
-          templateType: ot.testSnapshot.templateType,
-        },
-        numericValues,
-        comment,
-        enteredBy: req.user._id,
-        history: [entry],
-      });
-    }
-
+    const result = await saveOrCreate(req, ot, existing, { numericValues, comment });
     res.json({ result });
   } catch (err) {
     next(err);
   }
 };
+
 export const finalizeResult = async (req, res, next) => {
   try {
     const ot = await OrderTest.findById(req.params.orderTestId);
@@ -132,8 +138,7 @@ export const finalizeResult = async (req, res, next) => {
       return res.status(409).json({ message: `Test is not in progress (status: ${ot.status})` });
     }
 
-    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
-    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+    if (!canWork(req, ot)) {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
@@ -171,6 +176,15 @@ export const reopenResult = async (req, res, next) => {
     const ot = await OrderTest.findById(req.params.orderTestId);
     if (!ot) return res.status(404).json({ message: 'Test not found' });
 
+    if (req.user.role === 'technician') {
+      const report = await Report.findOne({ order: ot.order });
+      if (!report || report.status !== 'rejected') {
+        return res.status(403).json({
+          message: 'Results can only be reopened after the report is rejected',
+        });
+      }
+    }
+
     const result = await Result.findOne({ orderTest: ot._id });
     if (!result || result.status !== 'final') {
       return res.status(409).json({ message: 'Only a finalized result can be reopened' });
@@ -193,6 +207,7 @@ export const reopenResult = async (req, res, next) => {
     next(err);
   }
 };
+
 const NO_ANTIBIOTIC_ORGANISMS = ['no growth', 'normal flora'];
 
 export const saveCultureDraft = async (req, res, next) => {
@@ -213,8 +228,7 @@ export const saveCultureDraft = async (req, res, next) => {
       return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
     }
 
-    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
-    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+    if (!canWork(req, ot)) {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
@@ -250,35 +264,16 @@ export const saveCultureDraft = async (req, res, next) => {
       cleaned.push({ name, interpretation: a.interpretation });
     }
 
-    const entry = { action: 'saved', by: req.user._id, at: new Date() };
-    let result;
-
-    if (existing) {
-      existing.culture = { organism, antibiotics: cleaned };
-      existing.comment = comment;
-      existing.history.push(entry);
-      result = await existing.save();
-    } else {
-      result = await Result.create({
-        orderTest: ot._id,
-        order: ot.order,
-        testSnapshot: {
-          code: ot.testSnapshot.code,
-          name: ot.testSnapshot.name,
-          templateType: ot.testSnapshot.templateType,
-        },
-        culture: { organism, antibiotics: cleaned },
-        comment,
-        enteredBy: req.user._id,
-        history: [entry],
-      });
-    }
-
+    const result = await saveOrCreate(req, ot, existing, {
+      culture: { organism, antibiotics: cleaned },
+      comment,
+    });
     res.json({ result });
   } catch (err) {
     next(err);
   }
 };
+
 export const saveDescriptiveDraft = async (req, res, next) => {
   try {
     const ot = await OrderTest.findById(req.params.orderTestId);
@@ -297,8 +292,7 @@ export const saveDescriptiveDraft = async (req, res, next) => {
       return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
     }
 
-    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
-    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+    if (!canWork(req, ot)) {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
@@ -314,31 +308,10 @@ export const saveDescriptiveDraft = async (req, res, next) => {
       });
     }
 
-    const comment = req.body.comment;
-    const entry = { action: 'saved', by: req.user._id, at: new Date() };
-    let result;
-
-    if (existing) {
-      existing.descriptiveValue = value;
-      existing.comment = comment;
-      existing.history.push(entry);
-      result = await existing.save();
-    } else {
-      result = await Result.create({
-        orderTest: ot._id,
-        order: ot.order,
-        testSnapshot: {
-          code: ot.testSnapshot.code,
-          name: ot.testSnapshot.name,
-          templateType: ot.testSnapshot.templateType,
-        },
-        descriptiveValue: value,
-        comment,
-        enteredBy: req.user._id,
-        history: [entry],
-      });
-    }
-
+    const result = await saveOrCreate(req, ot, existing, {
+      descriptiveValue: value,
+      comment: req.body.comment,
+    });
     res.json({ result });
   } catch (err) {
     next(err);
