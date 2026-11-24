@@ -116,3 +116,80 @@ export const saveNumericDraft = async (req, res, next) => {
     next(err);
   }
 };
+export const finalizeResult = async (req, res, next) => {
+  try {
+    const ot = await OrderTest.findById(req.params.orderTestId);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    const result = await Result.findOne({ orderTest: ot._id });
+    if (!result) {
+      return res.status(404).json({ message: 'No result saved for this test yet' });
+    }
+    if (result.status === 'final') {
+      return res.status(409).json({ message: 'Result is already finalized' });
+    }
+    if (ot.status !== 'in_progress') {
+      return res.status(409).json({ message: `Test is not in progress (status: ${ot.status})` });
+    }
+
+    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'This test was opened by another user' });
+    }
+
+    const hasContent =
+      (result.numericValues && result.numericValues.length > 0) ||
+      (result.culture && result.culture.organism) ||
+      result.descriptiveValue;
+    if (!hasContent) {
+      return res.status(400).json({ message: 'Cannot finalize an empty result' });
+    }
+
+    const now = new Date();
+    result.status = 'final';
+    result.finalizedBy = req.user._id;
+    result.finalizedAt = now;
+    result.history.push({ action: 'finalized', by: req.user._id, at: now });
+    await result.save();
+
+    ot.status = 'completed';
+    await ot.save();
+
+    res.json({ result, testStatus: ot.status });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const reopenResult = async (req, res, next) => {
+  try {
+    const reason = (req.body.reason || '').trim();
+    if (!reason) {
+      return res.status(400).json({ message: 'A reason is required to reopen a result' });
+    }
+
+    const ot = await OrderTest.findById(req.params.orderTestId);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    const result = await Result.findOne({ orderTest: ot._id });
+    if (!result || result.status !== 'final') {
+      return res.status(409).json({ message: 'Only a finalized result can be reopened' });
+    }
+
+    const now = new Date();
+    result.status = 'draft';
+    result.finalizedBy = undefined;
+    result.finalizedAt = undefined;
+    result.history.push({ action: 'reopened', by: req.user._id, at: now, reason });
+    await result.save();
+
+    ot.status = 'in_progress';
+    ot.startedBy = req.user._id;
+    ot.startedAt = now;
+    await ot.save();
+
+    res.json({ result, testStatus: ot.status });
+  } catch (err) {
+    next(err);
+  }
+};
