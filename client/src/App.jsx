@@ -1,3 +1,4 @@
+import WorkQueue from './pages/WorkQueue';
 import BatchReceiving from './pages/BatchReceiving';
 import TrackOrder from './pages/TrackOrder';
 import { Routes, Route, Navigate } from 'react-router-dom';
@@ -17,7 +18,7 @@ export default function App() {
         <Route index element={<Navigate to="/track" />} />
         <Route path="track" element={<TrackOrder />} />
         <Route path="receiving" element={<BatchReceiving />} />
-        <Route path="queue" element={<Placeholder title="Work Queue" />} />
+        <Route path="queue" element={<WorkQueue />} />
         <Route path="workspace" element={<Placeholder title="Result Workspace" />} />
         <Route path="processed" element={<Placeholder title="Today Processed" />} />
         <Route path="reports" element={<Placeholder title="Reports" />} />
