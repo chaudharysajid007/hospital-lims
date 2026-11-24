@@ -193,3 +193,89 @@ export const reopenResult = async (req, res, next) => {
     next(err);
   }
 };
+const NO_ANTIBIOTIC_ORGANISMS = ['no growth', 'normal flora'];
+
+export const saveCultureDraft = async (req, res, next) => {
+  try {
+    const ot = await OrderTest.findById(req.params.orderTestId);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    if (ot.testSnapshot.templateType !== 'culture') {
+      return res.status(400).json({ message: 'This route is for culture tests only' });
+    }
+
+    const existing = await Result.findOne({ orderTest: ot._id });
+    if (existing && existing.status === 'final') {
+      return res.status(409).json({ message: 'Result is finalized and locked' });
+    }
+
+    if (ot.status !== 'in_progress') {
+      return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
+    }
+
+    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'This test was opened by another user' });
+    }
+
+    const organism = (req.body.organism || '').trim();
+    const comment = req.body.comment;
+    const antibiotics = req.body.antibiotics || [];
+
+    if (!organism) {
+      return res.status(400).json({ message: 'organism is required (use "No growth" if nothing grew)' });
+    }
+    if (!Array.isArray(antibiotics)) {
+      return res.status(400).json({ message: 'antibiotics must be a list' });
+    }
+    if (NO_ANTIBIOTIC_ORGANISMS.includes(organism.toLowerCase()) && antibiotics.length > 0) {
+      return res.status(400).json({ message: `Antibiotics cannot be reported for "${organism}"` });
+    }
+
+    const seen = new Set();
+    const cleaned = [];
+    for (const a of antibiotics) {
+      const name = String(a.name || '').trim();
+      if (!name) {
+        return res.status(400).json({ message: 'Every antibiotic needs a name' });
+      }
+      if (!['S', 'I', 'R'].includes(a.interpretation)) {
+        return res.status(400).json({ message: `${name}: interpretation must be S, I or R` });
+      }
+      const key = name.toLowerCase();
+      if (seen.has(key)) {
+        return res.status(400).json({ message: `Antibiotic ${name} appears twice` });
+      }
+      seen.add(key);
+      cleaned.push({ name, interpretation: a.interpretation });
+    }
+
+    const entry = { action: 'saved', by: req.user._id, at: new Date() };
+    let result;
+
+    if (existing) {
+      existing.culture = { organism, antibiotics: cleaned };
+      existing.comment = comment;
+      existing.history.push(entry);
+      result = await existing.save();
+    } else {
+      result = await Result.create({
+        orderTest: ot._id,
+        order: ot.order,
+        testSnapshot: {
+          code: ot.testSnapshot.code,
+          name: ot.testSnapshot.name,
+          templateType: ot.testSnapshot.templateType,
+        },
+        culture: { organism, antibiotics: cleaned },
+        comment,
+        enteredBy: req.user._id,
+        history: [entry],
+      });
+    }
+
+    res.json({ result });
+  } catch (err) {
+    next(err);
+  }
+};
