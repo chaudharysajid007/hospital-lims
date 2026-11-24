@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   saveNumericDraft,
   saveCultureDraft,
+  saveDescriptiveDraft,
   finalizeResult,
   reopenResult,
 } from '../controllers/resultController.js';
