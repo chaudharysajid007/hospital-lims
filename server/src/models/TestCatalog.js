@@ -10,6 +10,10 @@ const parameterSchema = new mongoose.Schema(
     refLow: { type: Number },
     refHigh: { type: Number },
     refText: { type: String, trim: true },
+        refLowMale: { type: Number },
+    refHighMale: { type: Number },
+    refLowFemale: { type: Number },
+    refHighFemale: { type: Number },
   },
   { _id: false }
 );
