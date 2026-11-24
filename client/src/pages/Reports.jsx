@@ -9,6 +9,7 @@ const fmt = (d) =>
 export default function Reports() {
   const { user } = useAuth();
   const canCreate = user.role === 'admin' || user.role === 'super_admin';
+    const isSuper = user.role === 'super_admin';
 
   const [orderId, setOrderId] = useState('');
   const [current, setCurrent] = useState('');
@@ -71,6 +72,31 @@ export default function Reports() {
       setError('Could not download. The report may not be approved yet.');
       console.error(err);
     }
+  };
+    const decide = async (action, body = {}) => {
+    setError('');
+    setMessage('');
+    setBusy(true);
+    try {
+      await api.post(`/reports/${current}/${action}`, body);
+      setMessage(action === 'approve' ? 'Report approved' : 'Report rejected');
+      await fetchReport(current);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approve = () => {
+    if (!window.confirm(`Approve the report for ${current}?`)) return;
+    decide('approve');
+  };
+
+  const reject = () => {
+    const reason = window.prompt('Reason for rejection (required):');
+    if (!reason || !reason.trim()) return;
+    decide('reject', { reason });
   };
 
   const canDownload =
@@ -137,6 +163,24 @@ export default function Reports() {
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
             {canDownload && <button onClick={download}>Download PDF</button>}
+                        {isSuper && report.status === 'under_validation' && (
+              <>
+                <button
+                  onClick={approve}
+                  disabled={busy}
+                  style={{ borderColor: '#22c55e', color: '#22c55e' }}
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={reject}
+                  disabled={busy}
+                  style={{ borderColor: '#ef4444', color: '#ef4444' }}
+                >
+                  Reject
+                </button>
+              </>
+            )}
             {canCreate && report.status === 'rejected' && (
               <button onClick={create} disabled={busy} style={{ background: 'var(--accent)', color: '#fff' }}>
                 {busy ? 'Creating...' : 'Regenerate report'}
