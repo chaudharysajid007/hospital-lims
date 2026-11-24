@@ -10,6 +10,7 @@ import catalogRoutes from './routes/catalogRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import receivingRoutes from './routes/receivingRoutes.js';
 import queueRoutes from './routes/queueRoutes.js';
+import resultRoutes from './routes/resultRoutes.js';
 
 const app = express();
 
@@ -30,6 +31,7 @@ app.use('/api/catalog', catalogRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/receiving', receivingRoutes);
 app.use('/api/queue', queueRoutes);
+app.use('/api/results', resultRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
 

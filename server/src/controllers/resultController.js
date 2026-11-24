@@ -1,0 +1,118 @@
+import Result from '../models/Result.js';
+import OrderTest from '../models/OrderTest.js';
+import Order from '../models/Order.js';
+import TestCatalog from '../models/TestCatalog.js';
+
+const has = (n) => n !== undefined && n !== null;
+
+const pickRange = (param, gender) => {
+  if (gender === 'male' && (has(param.refLowMale) || has(param.refHighMale))) {
+    return { low: param.refLowMale, high: param.refHighMale };
+  }
+  if (gender === 'female' && (has(param.refLowFemale) || has(param.refHighFemale))) {
+    return { low: param.refLowFemale, high: param.refHighFemale };
+  }
+  return { low: param.refLow, high: param.refHigh };
+};
+
+const computeFlag = (value, low, high) => {
+  if (!has(low) && !has(high)) return 'none';
+  if (has(low) && value < low) return 'low';
+  if (has(high) && value > high) return 'high';
+  return 'normal';
+};
+
+export const saveNumericDraft = async (req, res, next) => {
+  try {
+    const ot = await OrderTest.findById(req.params.orderTestId);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    if (ot.testSnapshot.templateType !== 'numeric') {
+      return res.status(400).json({ message: 'This route is for numeric tests only' });
+    }
+
+    const existing = await Result.findOne({ orderTest: ot._id });
+    if (existing && existing.status === 'final') {
+      return res.status(409).json({ message: 'Result is finalized and locked' });
+    }
+
+    if (ot.status !== 'in_progress') {
+      return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
+    }
+
+    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'This test was opened by another user' });
+    }
+
+    const { values, comment } = req.body;
+    if (!Array.isArray(values) || values.length === 0) {
+      return res.status(400).json({ message: 'values must be a non-empty list' });
+    }
+
+    const catalog = await TestCatalog.findById(ot.test);
+    if (!catalog || catalog.parameters.length === 0) {
+      return res.status(400).json({ message: 'No parameters are configured for this test yet' });
+    }
+
+    const order = await Order.findById(ot.order).populate('patient', 'gender');
+    const gender = order.patient.gender;
+
+    const seen = new Set();
+    const numericValues = [];
+
+    for (const v of values) {
+      const param = catalog.parameters.find((p) => p.name === v.name);
+      if (!param) {
+        return res.status(400).json({ message: `Unknown parameter: ${v.name}` });
+      }
+      if (seen.has(v.name)) {
+        return res.status(400).json({ message: `Parameter ${v.name} appears twice` });
+      }
+      seen.add(v.name);
+
+      const num = Number(v.value);
+      if (v.value === '' || v.value === null || v.value === undefined || Number.isNaN(num)) {
+        return res.status(400).json({ message: `Value for ${v.name} must be a number` });
+      }
+
+      const { low, high } = pickRange(param, gender);
+      numericValues.push({
+        name: param.name,
+        unit: param.unit,
+        value: num,
+        refLow: low,
+        refHigh: high,
+        flag: computeFlag(num, low, high),
+      });
+    }
+
+    const entry = { action: 'saved', by: req.user._id, at: new Date() };
+    let result;
+
+    if (existing) {
+      existing.numericValues = numericValues;
+      existing.comment = comment;
+      existing.history.push(entry);
+      result = await existing.save();
+    } else {
+      result = await Result.create({
+        orderTest: ot._id,
+        order: ot.order,
+        testSnapshot: {
+          code: ot.testSnapshot.code,
+          name: ot.testSnapshot.name,
+          templateType: ot.testSnapshot.templateType,
+        },
+        numericValues,
+        comment,
+        enteredBy: req.user._id,
+        history: [entry],
+      });
+    }
+
+    res.json({ result });
+  } catch (err) {
+    next(err);
+  }
+};
