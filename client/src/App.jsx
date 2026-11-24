@@ -1,3 +1,4 @@
+import TrackOrder from './pages/TrackOrder';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Login from './pages/Login';
@@ -13,7 +14,7 @@ export default function App() {
       <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
       <Route path="/" element={user ? <Layout /> : <Navigate to="/login" />}>
         <Route index element={<Navigate to="/track" />} />
-        <Route path="track" element={<Placeholder title="Track Order" />} />
+        <Route path="track" element={<TrackOrder />} />
         <Route path="receiving" element={<Placeholder title="Batch Receiving" />} />
         <Route path="queue" element={<Placeholder title="Work Queue" />} />
         <Route path="workspace" element={<Placeholder title="Result Workspace" />} />
