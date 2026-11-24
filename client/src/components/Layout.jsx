@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const MENU = [
+  { to: '/new-order', label: 'New Order', roles: ['super_admin', 'admin', 'receptionist'] },
   { to: '/track', label: 'Track Order', roles: ['super_admin', 'admin', 'technician', 'receptionist'] },
   { to: '/receiving', label: 'Batch Receiving', roles: ['super_admin', 'admin', 'technician', 'receptionist'] },
   { to: '/queue', label: 'Work Queue', roles: ['super_admin', 'admin', 'technician'] },

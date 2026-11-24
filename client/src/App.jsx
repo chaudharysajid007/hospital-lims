@@ -1,3 +1,4 @@
+import NewOrder from './pages/NewOrder';
 import Reports from './pages/Reports';
 import TodayProcessed from './pages/TodayProcessed';
 import ResultWorkspace from './pages/ResultWorkspace';
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="processed" element={<TodayProcessed />} />
         <Route path="reports" element={<Reports />} />
       </Route>
+      <Route path="new-order" element={<NewOrder />} />
     </Routes>
   );
 }
