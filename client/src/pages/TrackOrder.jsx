@@ -37,6 +37,39 @@ export default function TrackOrder() {
     }
   };
 
+  const fetchPdfUrl = async (orderId) => {
+    const res = await api.get(`/reports/${orderId}/pdf`, { responseType: 'blob' });
+    return URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+  };
+
+  const viewPdf = async (orderId) => {
+    setError('');
+    const win = window.open('', '_blank');
+    try {
+      const url = await fetchPdfUrl(orderId);
+      if (win) win.location.href = url;
+      else window.location.href = url;
+    } catch {
+      if (win) win.close();
+      setError('Could not open the PDF.');
+    }
+  };
+
+  const downloadPdf = async (orderId) => {
+    setError('');
+    try {
+      const url = await fetchPdfUrl(orderId);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${orderId}-report.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      setError('Could not download the PDF.');
+    }
+  };
+
   return (
     <div>
       <h2 style={{ marginTop: 0 }}>Track Order</h2>
@@ -105,6 +138,32 @@ export default function TrackOrder() {
               Priority: {detail.order.priority} · Created {fmt(detail.order.createdAt)} by{' '}
               {detail.order.createdBy?.name}
             </p>
+
+            <div style={{ marginTop: 12 }}>
+              {detail.reportStatus === 'approved' ? (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <StatusBadge status="approved" />
+                  <span style={{ color: 'var(--muted)', fontSize: 13 }}>Report verified</span>
+                  <button onClick={() => viewPdf(detail.order.orderId)}>Open PDF</button>
+                  <button
+                    onClick={() => downloadPdf(detail.order.orderId)}
+                    style={{ background: 'var(--accent)', color: '#fff' }}
+                  >
+                    Download PDF
+                  </button>
+                </div>
+              ) : detail.reportStatus === 'under_validation' ? (
+                <span style={{ color: '#f59e0b', fontSize: 13 }}>
+                  Report is waiting for Super Admin verification
+                </span>
+              ) : detail.reportStatus === 'rejected' ? (
+                <span style={{ color: '#ef4444', fontSize: 13 }}>
+                  Report was rejected and is being corrected
+                </span>
+              ) : (
+                <span style={{ color: 'var(--muted)', fontSize: 13 }}>Report not ready yet</span>
+              )}
+            </div>
           </div>
 
           {detail.tests.map((t) => (

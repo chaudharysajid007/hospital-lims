@@ -1,9 +1,10 @@
-import Result from '../models/Result.js';
-import { computeOrderStatus } from '../utils/orderStatus.js';
 import Order, { PRIORITIES } from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Patient from '../models/Patient.js';
 import TestCatalog from '../models/TestCatalog.js';
+import Result from '../models/Result.js';
+import Report from '../models/Report.js';
+import { computeOrderStatus } from '../utils/orderStatus.js';
 
 export const createOrder = async (req, res, next) => {
   try {
@@ -90,9 +91,12 @@ export const getOrder = async (req, res, next) => {
       result: resultByTest.get(String(t._id)) || null,
     }));
 
+    const report = await Report.findOne({ order: order._id }).select('status approvedAt').lean();
+
     res.json({
       order,
       status: computeOrderStatus(tests),
+      reportStatus: report ? report.status : null,
       tests: detailed,
     });
   } catch (err) {
