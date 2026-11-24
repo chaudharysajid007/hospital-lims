@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 const MENU = [
   { to: '/new-order', label: 'New Order', roles: ['super_admin', 'receptionist'] },
   { to: '/track', label: 'Track Order', roles: ['super_admin', 'technician', 'receptionist'] },
-  { to: '/receiving', label: 'Batch Receiving', roles: ['super_admin', 'technician', 'receptionist'] },
+  { to: '/receiving', label: 'Batch Receiving', roles: ['super_admin', 'technician'] },
   { to: '/queue', label: 'Work Queue', roles: ['super_admin', 'technician'] },
   { to: '/workspace', label: 'Result Workspace', roles: ['super_admin', 'technician'] },
   { to: '/processed', label: 'Today Processed', roles: ['super_admin', 'technician', 'receptionist'] },
