@@ -1,0 +1,78 @@
+import Order, { PRIORITIES } from '../models/Order.js';
+import OrderTest from '../models/OrderTest.js';
+import Patient from '../models/Patient.js';
+import TestCatalog from '../models/TestCatalog.js';
+
+export const createOrder = async (req, res, next) => {
+  try {
+    const { patientId, testCodes, priority, referringDoctor, clinicalNotes } = req.body;
+
+    if (!patientId || !Array.isArray(testCodes) || testCodes.length === 0) {
+      return res.status(400).json({ message: 'patientId and at least one test code are required' });
+    }
+
+    if (priority && !PRIORITIES.includes(priority)) {
+      return res.status(400).json({ message: `priority must be one of: ${PRIORITIES.join(', ')}` });
+    }
+
+    const patient = await Patient.findOne({ patientId });
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found' });
+    }
+
+    const codes = [...new Set(testCodes.map((c) => String(c).toUpperCase().trim()))];
+    const tests = await TestCatalog.find({ code: { $in: codes }, isActive: true });
+
+    if (tests.length !== codes.length) {
+      const found = tests.map((t) => t.code);
+      const missing = codes.filter((c) => !found.includes(c));
+      return res.status(400).json({ message: `Unknown or inactive test code(s): ${missing.join(', ')}` });
+    }
+
+    const order = await Order.create({
+      patient: patient._id,
+      priority,
+      referringDoctor,
+      clinicalNotes,
+      createdBy: req.user._id,
+    });
+
+    const orderTests = await OrderTest.insertMany(
+      tests.map((t) => ({
+        order: order._id,
+        test: t._id,
+        testSnapshot: {
+          code: t.code,
+          name: t.name,
+          department: t.department,
+          specimenType: t.specimenType,
+          templateType: t.templateType,
+        },
+      }))
+    );
+
+    res.status(201).json({ order, tests: orderTests });
+  } catch (err) {
+    if (err.name === 'ValidationError') {
+      return res.status(400).json({ message: err.message });
+    }
+    next(err);
+  }
+};
+
+export const getOrder = async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ orderId: req.params.orderId })
+      .populate('patient')
+      .populate('createdBy', 'name role');
+
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+
+    const tests = await OrderTest.find({ order: order._id }).sort({ createdAt: 1 });
+    res.json({ order, tests });
+  } catch (err) {
+    next(err);
+  }
+};
