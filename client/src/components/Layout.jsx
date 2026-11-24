@@ -3,13 +3,13 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const MENU = [
-  { to: '/new-order', label: 'New Order', roles: ['super_admin', 'admin', 'receptionist'] },
-  { to: '/track', label: 'Track Order', roles: ['super_admin', 'admin', 'technician', 'receptionist'] },
-  { to: '/receiving', label: 'Batch Receiving', roles: ['super_admin', 'admin', 'technician', 'receptionist'] },
-  { to: '/queue', label: 'Work Queue', roles: ['super_admin', 'admin', 'technician'] },
-  { to: '/workspace', label: 'Result Workspace', roles: ['super_admin', 'admin', 'technician'] },
-  { to: '/processed', label: 'Today Processed', roles: ['super_admin', 'admin', 'technician', 'receptionist'] },
-  { to: '/reports', label: 'Reports', roles: ['super_admin', 'admin', 'receptionist'] },
+  { to: '/new-order', label: 'New Order', roles: ['super_admin', 'receptionist'] },
+  { to: '/track', label: 'Track Order', roles: ['super_admin', 'technician', 'receptionist'] },
+  { to: '/receiving', label: 'Batch Receiving', roles: ['super_admin', 'technician', 'receptionist'] },
+  { to: '/queue', label: 'Work Queue', roles: ['super_admin', 'technician'] },
+  { to: '/workspace', label: 'Result Workspace', roles: ['super_admin', 'technician'] },
+  { to: '/processed', label: 'Today Processed', roles: ['super_admin', 'technician', 'receptionist'] },
+  { to: '/reports', label: 'Reports', roles: ['super_admin', 'technician', 'receptionist'] },
     { to: '/users', label: 'Users', roles: ['super_admin'] },
 ];
 

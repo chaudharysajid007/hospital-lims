@@ -62,7 +62,7 @@ export default function ResultWorkspace() {
   const { test, parameters, result } = data;
   const patient = test.order.patient;
   const type = test.testSnapshot.templateType;
-  const isAdmin = user.role === 'admin' || user.role === 'super_admin';
+  const isAdmin = ['super_admin', 'technician'].includes(user.role);
   const locked = result?.status === 'final' || test.status === 'completed';
   const flags = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.flag]));
 

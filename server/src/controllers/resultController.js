@@ -24,7 +24,7 @@ const computeFlag = (value, low, high) => {
 };
 
 const canWork = (req, ot) => {
-  const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+  const isAdmin = ['super_admin'].includes(req.user.role);
   return isAdmin || String(ot.startedBy) === String(req.user._id);
 };
 

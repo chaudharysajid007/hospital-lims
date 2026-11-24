@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -8,9 +8,11 @@ const fmt = (d) =>
 
 export default function Reports() {
   const { user } = useAuth();
-  const canCreate = user.role === 'admin' || user.role === 'super_admin';
-    const isSuper = user.role === 'super_admin';
+  const role = user.role;
+  const isTech = role === 'technician';
+  const isSuper = role === 'super_admin';
 
+  const [list, setList] = useState([]);
   const [orderId, setOrderId] = useState('');
   const [current, setCurrent] = useState('');
   const [report, setReport] = useState(null);
@@ -19,10 +21,24 @@ export default function Reports() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const loadList = useCallback(async () => {
+    try {
+      const { data } = await api.get('/reports');
+      setList(data.reports);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not load list');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadList();
+  }, [loadList]);
+
   const fetchReport = async (id) => {
     setError('');
     setReport(null);
     setNoReport(false);
+    setCurrent(id);
     try {
       const { data } = await api.get(`/reports/${id}`);
       setReport(data.report);
@@ -35,25 +51,41 @@ export default function Reports() {
 
   const lookup = (e) => {
     e.preventDefault();
-    const id = orderId.trim().toUpperCase();
     setMessage('');
-    setCurrent(id);
-    fetchReport(id);
+    fetchReport(orderId.trim().toUpperCase());
   };
 
-  const create = async () => {
+  const act = async (fn, okMsg) => {
     setError('');
     setMessage('');
     setBusy(true);
     try {
-      await api.post(`/reports/${current}`);
-      setMessage('Report created and sent for validation');
+      await fn();
+      setMessage(okMsg);
       await fetchReport(current);
+      await loadList();
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not create report');
+      setError(err.response?.data?.message || 'Action failed');
     } finally {
       setBusy(false);
     }
+  };
+
+  const create = () =>
+    act(() => api.post(`/reports/${current}`), 'Report created and sent to Super Admin');
+
+  const approve = () => {
+    if (!window.confirm(`Approve the report for ${current}?`)) return;
+    act(() => api.post(`/reports/${current}/approve`), 'Report approved');
+  };
+
+  const reject = () => {
+    const reason = window.prompt('Reason for rejection (required):');
+    if (!reason || !reason.trim()) return;
+    act(
+      () => api.post(`/reports/${current}/reject`, { reason }),
+      'Report rejected, sent back to technician'
+    );
   };
 
   const download = async () => {
@@ -68,80 +100,100 @@ export default function Reports() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-    } catch (err) {
+    } catch {
       setError('Could not download. The report may not be approved yet.');
-      console.error(err);
-    }
-  };
-    const decide = async (action, body = {}) => {
-    setError('');
-    setMessage('');
-    setBusy(true);
-    try {
-      await api.post(`/reports/${current}/${action}`, body);
-      setMessage(action === 'approve' ? 'Report approved' : 'Report rejected');
-      await fetchReport(current);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Action failed');
-    } finally {
-      setBusy(false);
     }
   };
 
-  const approve = () => {
-    if (!window.confirm(`Approve the report for ${current}?`)) return;
-    decide('approve');
-  };
+  const listTitle = isSuper
+    ? 'Pending validation'
+    : isTech
+    ? 'Rejected, needs correction'
+    : 'Approved reports';
 
-  const reject = () => {
-    const reason = window.prompt('Reason for rejection (required):');
-    if (!reason || !reason.trim()) return;
-    decide('reject', { reason });
-  };
-
-  const canDownload =
-    report && (canCreate || (user.role === 'receptionist' && report.status === 'approved'));
+  const lastReject = report?.decisions?.filter((d) => d.action === 'rejected').slice(-1)[0];
 
   return (
     <div>
       <h2 style={{ marginTop: 0 }}>Reports</h2>
 
+      {error && <p style={{ color: '#ef4444' }}>{error}</p>}
+      {message && <p style={{ color: '#22c55e' }}>{message}</p>}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <strong>{listTitle}</strong>
+        {list.length === 0 && (
+          <p style={{ color: 'var(--muted)', marginBottom: 0 }}>Nothing here.</p>
+        )}
+        {list.map((r) => (
+          <div
+            key={r._id}
+            onClick={() => fetchReport(r.order.orderId)}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '10px 0',
+              borderBottom: '1px solid var(--border)',
+              cursor: 'pointer',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>
+              {r.order.orderId} · {r.order.patient.name} ({r.order.patient.patientId})
+            </span>
+            <StatusBadge status={r.status} />
+          </div>
+        ))}
+      </div>
+
       <form onSubmit={lookup} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
         <input
           style={{ flex: 1 }}
-          placeholder="Order ID (e.g. ORD-000003)"
+          placeholder="Find by order ID (e.g. ORD-000003)"
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
         />
         <button type="submit" disabled={!orderId.trim()}>Find</button>
       </form>
 
-      {error && <p style={{ color: '#ef4444' }}>{error}</p>}
-      {message && <p style={{ color: '#22c55e' }}>{message}</p>}
-
       {noReport && (
         <div className="card">
           <p style={{ marginTop: 0 }}>No report for {current} yet.</p>
-          {canCreate ? (
-            <button onClick={create} disabled={busy} style={{ background: 'var(--accent)', color: '#fff' }}>
+          {isTech ? (
+            <button
+              onClick={create}
+              disabled={busy}
+              style={{ background: 'var(--accent)', color: '#fff' }}
+            >
               {busy ? 'Creating...' : 'Create report'}
             </button>
           ) : (
-            <p style={{ color: 'var(--muted)', marginBottom: 0 }}>An Admin must create it first.</p>
+            <p style={{ color: 'var(--muted)', marginBottom: 0 }}>
+              A technician must create it first.
+            </p>
           )}
         </div>
       )}
 
       {report && (
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <div
+            style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}
+          >
             <h3 style={{ margin: 0 }}>{current}</h3>
             <StatusBadge status={report.status} />
           </div>
           <p style={{ color: 'var(--muted)', fontSize: 13 }}>
             Versions: {report.versions.length}
-            {report.approvedBy && <> · approved by {report.approvedBy.name} at {fmt(report.approvedAt)}</>}
+            {report.approvedBy && (
+              <> · approved by {report.approvedBy.name} at {fmt(report.approvedAt)}</>
+            )}
           </p>
+
+          {report.status === 'rejected' && lastReject && (
+            <p style={{ color: '#ef4444' }}>Rejected: {lastReject.reason}</p>
+          )}
 
           {report.versions.map((v) => (
             <div key={v.version} style={{ fontSize: 13 }}>
@@ -162,8 +214,10 @@ export default function Reports() {
           )}
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-            {canDownload && <button onClick={download}>Download PDF</button>}
-                        {isSuper && report.status === 'under_validation' && (
+            {(isSuper || isTech || report.status === 'approved') && (
+              <button onClick={download}>Download PDF</button>
+            )}
+            {isSuper && report.status === 'under_validation' && (
               <>
                 <button
                   onClick={approve}
@@ -181,9 +235,13 @@ export default function Reports() {
                 </button>
               </>
             )}
-            {canCreate && report.status === 'rejected' && (
-              <button onClick={create} disabled={busy} style={{ background: 'var(--accent)', color: '#fff' }}>
-                {busy ? 'Creating...' : 'Regenerate report'}
+            {isTech && report.status === 'rejected' && (
+              <button
+                onClick={create}
+                disabled={busy}
+                style={{ background: 'var(--accent)', color: '#fff' }}
+              >
+                {busy ? 'Creating...' : 'Create report again'}
               </button>
             )}
           </div>

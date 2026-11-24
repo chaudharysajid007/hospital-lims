@@ -6,7 +6,7 @@ const router = Router();
 
 router.use(protect);
 
-router.post('/', authorize('receptionist', 'admin', 'super_admin'), createOrder);
+router.post('/', authorize('receptionist', 'super_admin'), createOrder);
 router.get('/:orderId', getOrder);
 
 export default router;

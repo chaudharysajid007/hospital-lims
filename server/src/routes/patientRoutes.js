@@ -6,7 +6,7 @@ const router = Router();
 
 router.use(protect);
 
-router.post('/', authorize('receptionist', 'admin', 'super_admin'), createPatient);
+router.post('/', authorize('receptionist', 'super_admin'), createPatient);
 router.get('/', searchPatients);
 router.get('/:patientId', getPatient);
 

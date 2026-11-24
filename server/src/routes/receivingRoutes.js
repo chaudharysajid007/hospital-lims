@@ -4,7 +4,7 @@ import { protect, authorize } from '../middleware/auth.js';
 
 const router = Router();
 
-router.use(protect, authorize('technician', 'receptionist', 'admin', 'super_admin'));
+router.use(protect, authorize('technician', 'receptionist', 'super_admin'));
 
 router.post('/:orderId', receiveTests);
 

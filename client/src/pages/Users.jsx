@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 
-const ROLES = ['super_admin', 'admin', 'technician', 'receptionist'];
+const ROLES = ['super_admin', 'technician', 'receptionist'];
 const EMPTY = { name: '', email: '', password: '', role: 'technician' };
 
 export default function Users() {
