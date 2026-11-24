@@ -26,6 +26,14 @@ const orderTestSchema = new mongoose.Schema(
     receivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     receivedAt: { type: Date },
     rejectionReason: { type: String, trim: true },
+        receivingHistory: [
+      {
+        action: { type: String, enum: ['received', 'rejected'], required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        at: { type: Date, default: Date.now },
+        reason: { type: String, trim: true },
+      },
+    ],
   },
   { timestamps: true }
 );
