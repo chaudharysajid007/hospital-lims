@@ -1,6 +1,6 @@
 import path from 'path';
 import { REPORTS_DIR } from '../services/pdfService.js';
-import Report from '../models/Report.js';
+import Report, { REPORT_STATUSES } from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
@@ -167,6 +167,30 @@ export const downloadReport = async (req, res, next) => {
     res.sendFile(fullPath, (err) => {
       if (err && !res.headersSent) next(err);
     });
+  } catch (err) {
+    next(err);
+  }
+};
+export const listReports = async (req, res, next) => {
+  try {
+    const forced = { technician: 'rejected', receptionist: 'approved' }[req.user.role];
+    const status = forced || req.query.status || 'under_validation';
+
+    if (!REPORT_STATUSES.includes(status)) {
+      return res.status(400).json({ message: `status must be one of: ${REPORT_STATUSES.join(', ')}` });
+    }
+
+    const reports = await Report.find({ status })
+      .populate({
+        path: 'order',
+        select: 'orderId patient',
+        populate: { path: 'patient', select: 'patientId name' },
+      })
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .lean();
+
+    res.json({ status, count: reports.length, reports });
   } catch (err) {
     next(err);
   }

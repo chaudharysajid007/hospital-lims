@@ -10,6 +10,7 @@ const MENU = [
   { to: '/workspace', label: 'Result Workspace', roles: ['super_admin', 'admin', 'technician'] },
   { to: '/processed', label: 'Today Processed', roles: ['super_admin', 'admin', 'technician', 'receptionist'] },
   { to: '/reports', label: 'Reports', roles: ['super_admin', 'admin', 'receptionist'] },
+    { to: '/users', label: 'Users', roles: ['super_admin'] },
 ];
 
 export default function Layout() {
