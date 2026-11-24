@@ -1,3 +1,4 @@
+import TodayProcessed from './pages/TodayProcessed';
 import ResultWorkspace from './pages/ResultWorkspace';
 import WorkspaceList from './pages/WorkspaceList';
 import WorkQueue from './pages/WorkQueue';
@@ -23,7 +24,7 @@ export default function App() {
         <Route path="queue" element={<WorkQueue />} />
         <Route path="workspace" element={<WorkspaceList />} />
         <Route path="workspace/:id" element={<ResultWorkspace />} />
-        <Route path="processed" element={<Placeholder title="Today Processed" />} />
+        <Route path="processed" element={<TodayProcessed />} />
         <Route path="reports" element={<Placeholder title="Reports" />} />
       </Route>
     </Routes>
