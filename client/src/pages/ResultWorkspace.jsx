@@ -103,7 +103,14 @@ export default function ResultWorkspace() {
 
   const finalize = () => {
     if (!window.confirm('Finalize this result? It will be locked.')) return;
-    run(() => api.post(`/results/${id}/finalize`), 'Result finalized');
+    run(async () => {
+      const { data: d } = await api.post(`/results/${id}/finalize`);
+      setMessage(
+        d.reportSubmitted
+          ? 'Result finalized. All tests done: report sent to Super Admin.'
+          : 'Result finalized. Waiting for the other tests of this order.'
+      );
+    }, '');
   };
 
   const reopen = () => {

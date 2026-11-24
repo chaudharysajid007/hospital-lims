@@ -1,3 +1,4 @@
+import { submitReport } from '../services/reportService.js';
 import Report from '../models/Report.js';
 import Result from '../models/Result.js';
 import OrderTest from '../models/OrderTest.js';
@@ -160,7 +161,15 @@ export const finalizeResult = async (req, res, next) => {
     ot.status = 'completed';
     await ot.save();
 
-    res.json({ result, testStatus: ot.status });
+    let reportSubmitted = false;
+    try {
+      const outcome = await submitReport(ot.order, req.user._id);
+      reportSubmitted = Boolean(outcome.report);
+    } catch (e) {
+      console.error('Auto report failed:', e.message);
+    }
+
+    res.json({ result, testStatus: ot.status, reportSubmitted });
   } catch (err) {
     next(err);
   }

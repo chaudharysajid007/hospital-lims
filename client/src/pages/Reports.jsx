@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +9,7 @@ const fmt = (d) =>
 
 export default function Reports() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const role = user.role;
   const isTech = role === 'technician';
   const isSuper = role === 'super_admin';
@@ -84,24 +86,21 @@ export default function Reports() {
     if (!reason || !reason.trim()) return;
     act(
       () => api.post(`/reports/${current}/reject`, { reason }),
-      'Report rejected, sent back to technician'
+      'Report rejected and sent back to the technician'
     );
   };
 
-  const download = async () => {
+  const viewPdf = async () => {
     setError('');
+    const win = window.open('', '_blank');
     try {
       const res = await api.get(`/reports/${current}/pdf`, { responseType: 'blob' });
       const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.download = `${current}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      if (win) win.location.href = url;
+      else window.location.href = url;
     } catch {
-      setError('Could not download. The report may not be approved yet.');
+      if (win) win.close();
+      setError('Could not open the PDF. The report may not be approved yet.');
     }
   };
 
@@ -192,7 +191,15 @@ export default function Reports() {
           </p>
 
           {report.status === 'rejected' && lastReject && (
-            <p style={{ color: '#ef4444' }}>Rejected: {lastReject.reason}</p>
+            <div style={{ marginBottom: 10 }}>
+              <p style={{ color: '#ef4444', margin: '0 0 4px' }}>Rejected: {lastReject.reason}</p>
+              {isTech && (
+                <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
+                  The tests are back in your Work Queue. Correct and finalize them, then create the
+                  report again.
+                </p>
+              )}
+            </div>
           )}
 
           {report.versions.map((v) => (
@@ -215,7 +222,7 @@ export default function Reports() {
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
             {(isSuper || isTech || report.status === 'approved') && (
-              <button onClick={download}>Download PDF</button>
+              <button onClick={viewPdf}>{isSuper ? 'View PDF' : 'Open PDF'}</button>
             )}
             {isSuper && report.status === 'under_validation' && (
               <>
@@ -236,13 +243,16 @@ export default function Reports() {
               </>
             )}
             {isTech && report.status === 'rejected' && (
-              <button
-                onClick={create}
-                disabled={busy}
-                style={{ background: 'var(--accent)', color: '#fff' }}
-              >
-                {busy ? 'Creating...' : 'Create report again'}
-              </button>
+              <>
+                <button onClick={() => navigate('/queue')}>Go to Work Queue</button>
+                <button
+                  onClick={create}
+                  disabled={busy}
+                  style={{ background: 'var(--accent)', color: '#fff' }}
+                >
+                  {busy ? 'Creating...' : 'Create report again'}
+                </button>
+              </>
             )}
           </div>
         </div>

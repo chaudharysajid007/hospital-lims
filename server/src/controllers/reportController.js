@@ -1,11 +1,9 @@
 import path from 'path';
-import { REPORTS_DIR } from '../services/pdfService.js';
 import Report, { REPORT_STATUSES } from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
-import Patient from '../models/Patient.js';
-import { generateReportPdf } from '../services/pdfService.js';
+import { generateReportPdf, REPORTS_DIR } from '../services/pdfService.js';
 
 export const createReport = async (req, res, next) => {
   try {
@@ -83,6 +81,7 @@ export const getReport = async (req, res, next) => {
     next(err);
   }
 };
+
 export const approveReport = async (req, res, next) => {
   try {
     const order = await Order.findOne({ orderId: req.params.orderId });
@@ -127,21 +126,49 @@ export const rejectReport = async (req, res, next) => {
       return res.status(409).json({ message: `Report is not awaiting validation (status: ${report.status})` });
     }
 
+    const now = new Date();
+
     report.status = 'rejected';
     report.decisions.push({
       action: 'rejected',
       by: req.user._id,
-      at: new Date(),
+      at: now,
       reason,
       version: report.versions.length,
     });
     await report.save();
+
+    // Send every test of this order back to the technician's work queue
+    const tests = await OrderTest.find({ order: order._id });
+    for (const ot of tests) {
+      const result = await Result.findOne({ orderTest: ot._id });
+      if (!result || result.status !== 'final') continue;
+
+      const owner = result.finalizedBy || result.enteredBy;
+
+      result.status = 'draft';
+      result.finalizedBy = undefined;
+      result.finalizedAt = undefined;
+      result.history.push({
+        action: 'reopened',
+        by: req.user._id,
+        at: now,
+        reason: `Report rejected: ${reason}`,
+      });
+      await result.save();
+
+      ot.status = 'in_progress';
+      ot.startedBy = owner;
+      ot.startedAt = now;
+      await ot.save();
+    }
 
     res.json({ report });
   } catch (err) {
     next(err);
   }
 };
+
 export const downloadReport = async (req, res, next) => {
   try {
     const order = await Order.findOne({ orderId: req.params.orderId });
@@ -164,6 +191,7 @@ export const downloadReport = async (req, res, next) => {
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${latest.pdfPath}"`);
+    res.setHeader('Cache-Control', 'no-store');
     res.sendFile(fullPath, (err) => {
       if (err && !res.headersSent) next(err);
     });
@@ -171,6 +199,7 @@ export const downloadReport = async (req, res, next) => {
     next(err);
   }
 };
+
 export const listReports = async (req, res, next) => {
   try {
     const forced = { technician: 'rejected', receptionist: 'approved' }[req.user.role];
