@@ -1,3 +1,5 @@
+import Result from '../models/Result.js';
+import { computeOrderStatus } from '../utils/orderStatus.js';
 import Order, { PRIORITIES } from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Patient from '../models/Patient.js';
@@ -70,8 +72,29 @@ export const getOrder = async (req, res, next) => {
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    const tests = await OrderTest.find({ order: order._id }).sort({ createdAt: 1 });
-    res.json({ order, tests });
+    const tests = await OrderTest.find({ order: order._id })
+      .populate('receivedBy', 'name')
+      .populate('startedBy', 'name')
+      .populate('receivingHistory.by', 'name')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const results = await Result.find({ order: order._id })
+      .populate('finalizedBy', 'name')
+      .select('orderTest status finalizedAt finalizedBy')
+      .lean();
+    const resultByTest = new Map(results.map((r) => [String(r.orderTest), r]));
+
+    const detailed = tests.map((t) => ({
+      ...t,
+      result: resultByTest.get(String(t._id)) || null,
+    }));
+
+    res.json({
+      order,
+      status: computeOrderStatus(tests),
+      tests: detailed,
+    });
   } catch (err) {
     next(err);
   }
