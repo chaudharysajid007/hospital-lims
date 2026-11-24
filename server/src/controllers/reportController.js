@@ -81,3 +81,62 @@ export const getReport = async (req, res, next) => {
     next(err);
   }
 };
+export const approveReport = async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ orderId: req.params.orderId });
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const report = await Report.findOne({ order: order._id });
+    if (!report) return res.status(404).json({ message: 'No report for this order yet' });
+
+    if (report.status !== 'under_validation') {
+      return res.status(409).json({ message: `Report is not awaiting validation (status: ${report.status})` });
+    }
+
+    const now = new Date();
+    const version = report.versions.length;
+
+    report.status = 'approved';
+    report.approvedBy = req.user._id;
+    report.approvedAt = now;
+    report.decisions.push({ action: 'approved', by: req.user._id, at: now, version });
+    await report.save();
+
+    res.json({ report });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const rejectReport = async (req, res, next) => {
+  try {
+    const reason = (req.body.reason || '').trim();
+    if (!reason) {
+      return res.status(400).json({ message: 'A rejection reason is required' });
+    }
+
+    const order = await Order.findOne({ orderId: req.params.orderId });
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const report = await Report.findOne({ order: order._id });
+    if (!report) return res.status(404).json({ message: 'No report for this order yet' });
+
+    if (report.status !== 'under_validation') {
+      return res.status(409).json({ message: `Report is not awaiting validation (status: ${report.status})` });
+    }
+
+    report.status = 'rejected';
+    report.decisions.push({
+      action: 'rejected',
+      by: req.user._id,
+      at: new Date(),
+      reason,
+      version: report.versions.length,
+    });
+    await report.save();
+
+    res.json({ report });
+  } catch (err) {
+    next(err);
+  }
+};
