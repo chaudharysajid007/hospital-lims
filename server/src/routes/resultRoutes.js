@@ -13,6 +13,7 @@ router.use(protect);
 
 router.put('/:orderTestId/draft', authorize('technician', 'admin', 'super_admin'), saveNumericDraft);
 router.put('/:orderTestId/culture-draft', authorize('technician', 'admin', 'super_admin'), saveCultureDraft);
+router.put('/:orderTestId/descriptive-draft', authorize('technician', 'admin', 'super_admin'), saveDescriptiveDraft);
 router.post('/:orderTestId/finalize', authorize('technician', 'admin', 'super_admin'), finalizeResult);
 router.post('/:orderTestId/reopen', authorize('admin', 'super_admin'), reopenResult);
 

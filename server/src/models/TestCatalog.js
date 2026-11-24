@@ -26,6 +26,7 @@ const testCatalogSchema = new mongoose.Schema(
     specimenType: { type: String, required: true, trim: true },
     templateType: { type: String, enum: TEMPLATE_TYPES, required: true },
     parameters: { type: [parameterSchema], default: [] },
+        allowedValues: { type: [String], default: [] },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

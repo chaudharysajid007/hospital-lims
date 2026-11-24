@@ -279,3 +279,68 @@ export const saveCultureDraft = async (req, res, next) => {
     next(err);
   }
 };
+export const saveDescriptiveDraft = async (req, res, next) => {
+  try {
+    const ot = await OrderTest.findById(req.params.orderTestId);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    if (ot.testSnapshot.templateType !== 'descriptive') {
+      return res.status(400).json({ message: 'This route is for descriptive tests only' });
+    }
+
+    const existing = await Result.findOne({ orderTest: ot._id });
+    if (existing && existing.status === 'final') {
+      return res.status(409).json({ message: 'Result is finalized and locked' });
+    }
+
+    if (ot.status !== 'in_progress') {
+      return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
+    }
+
+    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+    if (!isAdmin && String(ot.startedBy) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'This test was opened by another user' });
+    }
+
+    const catalog = await TestCatalog.findById(ot.test);
+    const value = String(req.body.value || '').trim();
+
+    if (!value) {
+      return res.status(400).json({ message: 'value is required' });
+    }
+    if (!catalog.allowedValues.includes(value)) {
+      return res.status(400).json({
+        message: `value must be one of: ${catalog.allowedValues.join(', ')}`,
+      });
+    }
+
+    const comment = req.body.comment;
+    const entry = { action: 'saved', by: req.user._id, at: new Date() };
+    let result;
+
+    if (existing) {
+      existing.descriptiveValue = value;
+      existing.comment = comment;
+      existing.history.push(entry);
+      result = await existing.save();
+    } else {
+      result = await Result.create({
+        orderTest: ot._id,
+        order: ot.order,
+        testSnapshot: {
+          code: ot.testSnapshot.code,
+          name: ot.testSnapshot.name,
+          templateType: ot.testSnapshot.templateType,
+        },
+        descriptiveValue: value,
+        comment,
+        enteredBy: req.user._id,
+        history: [entry],
+      });
+    }
+
+    res.json({ result });
+  } catch (err) {
+    next(err);
+  }
+};
