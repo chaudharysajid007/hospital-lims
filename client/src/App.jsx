@@ -1,3 +1,4 @@
+import WorkspaceList from './pages/WorkspaceList';
 import WorkQueue from './pages/WorkQueue';
 import BatchReceiving from './pages/BatchReceiving';
 import TrackOrder from './pages/TrackOrder';
@@ -19,7 +20,7 @@ export default function App() {
         <Route path="track" element={<TrackOrder />} />
         <Route path="receiving" element={<BatchReceiving />} />
         <Route path="queue" element={<WorkQueue />} />
-        <Route path="workspace" element={<Placeholder title="Result Workspace" />} />
+        <Route path="workspace" element={<WorkspaceList />} />
         <Route path="processed" element={<Placeholder title="Today Processed" />} />
         <Route path="reports" element={<Placeholder title="Reports" />} />
       </Route>
