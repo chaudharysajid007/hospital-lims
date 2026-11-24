@@ -25,17 +25,18 @@ export default function Login() {
   };
 
   return (
-    <div style={{ maxWidth: 360, margin: '80px auto', padding: 16, fontFamily: 'sans-serif' }}>
-      <h2 style={{ textAlign: 'center' }}>Chaudhary Diagnostic</h2>
-      <p style={{ textAlign: 'center', color: '#666' }}>Laboratory Information System</p>
-      <form onSubmit={handleSubmit}>
+    <div className="login-wrap">
+      <form className="login-card" onSubmit={handleSubmit}>
+        <h2>Chaudhary Diagnostic</h2>
+        <p className="login-sub">Laboratory Information System</p>
+
         <input
           type="email"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          style={{ width: '100%', padding: 10, marginBottom: 10, boxSizing: 'border-box' }}
+          autoFocus
         />
         <input
           type="password"
@@ -43,14 +44,11 @@ export default function Login() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          style={{ width: '100%', padding: 10, marginBottom: 10, boxSizing: 'border-box' }}
         />
-        {error && <p style={{ color: 'crimson' }}>{error}</p>}
-        <button
-          type="submit"
-          disabled={loading}
-          style={{ width: '100%', padding: 10, background: '#0d6efd', color: '#fff', border: 0 }}
-        >
+
+        {error && <p className="login-error">{error}</p>}
+
+        <button className="btn-primary" type="submit" disabled={loading}>
           {loading ? 'Signing in...' : 'Sign in'}
         </button>
       </form>
