@@ -32,6 +32,7 @@ export default function ResultWorkspace() {
   const [busy, setBusy] = useState(false);
     const [organism, setOrganism] = useState('');
   const [abx, setAbx] = useState([]);
+    const [descValue, setDescValue] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +46,7 @@ export default function ResultWorkspace() {
       setComment(d.result?.comment || '');
             setOrganism(d.result?.culture?.organism || '');
       setAbx(d.result?.culture?.antibiotics || []);
+            setDescValue(d.result?.descriptiveValue || '');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load test');
     }
@@ -93,6 +95,10 @@ export default function ResultWorkspace() {
         antibiotics: abx.filter((a) => a.name.trim()),
         comment,
       });
+    }, 'Draft saved');
+      const saveDescriptive = () =>
+    run(async () => {
+      await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment });
     }, 'Draft saved');
 
   const finalize = () => {
@@ -279,7 +285,48 @@ export default function ResultWorkspace() {
       )}
 
       {type === 'descriptive' && (
-        <div className="card">The descriptive form is coming in the next step.</div>
+        <div className="card">
+          <label style={{ color: 'var(--muted)', fontSize: 13 }}>Result</label>
+          <div style={{ marginBottom: 12 }}>
+            <select
+              disabled={locked}
+              value={descValue}
+              onChange={(e) => setDescValue(e.target.value)}
+              style={{ width: '100%' }}
+            >
+              <option value="">Select a result</option>
+              {data.allowedValues.map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          </div>
+
+          <textarea
+            placeholder="Comment (optional)"
+            disabled={locked}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            style={{ width: '100%' }}
+            rows={2}
+          />
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            {!locked && (
+              <>
+                <button onClick={saveDescriptive} disabled={busy || !descValue}>Save draft</button>
+                <button
+                  onClick={finalize}
+                  disabled={busy || !result}
+                  style={{ background: 'var(--accent)', color: '#fff' }}
+                >
+                  Finalize
+                </button>
+              </>
+            )}
+            {locked && isAdmin && <button onClick={reopen} disabled={busy}>Reopen</button>}
+            {locked && <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>Locked</span>}
+          </div>
+        </div>
       )}
     </div>
   );
