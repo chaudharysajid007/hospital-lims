@@ -1,3 +1,4 @@
+import BatchReceiving from './pages/BatchReceiving';
 import TrackOrder from './pages/TrackOrder';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
@@ -15,7 +16,7 @@ export default function App() {
       <Route path="/" element={user ? <Layout /> : <Navigate to="/login" />}>
         <Route index element={<Navigate to="/track" />} />
         <Route path="track" element={<TrackOrder />} />
-        <Route path="receiving" element={<Placeholder title="Batch Receiving" />} />
+        <Route path="receiving" element={<BatchReceiving />} />
         <Route path="queue" element={<Placeholder title="Work Queue" />} />
         <Route path="workspace" element={<Placeholder title="Result Workspace" />} />
         <Route path="processed" element={<Placeholder title="Today Processed" />} />
