@@ -1,3 +1,4 @@
+import Autocomplete from '../components/Autocomplete';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
@@ -29,6 +30,8 @@ export default function ResultWorkspace() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+    const [organism, setOrganism] = useState('');
+  const [abx, setAbx] = useState([]);
 
   const load = useCallback(async () => {
     try {
@@ -40,6 +43,8 @@ export default function ResultWorkspace() {
       });
       setValues(v);
       setComment(d.result?.comment || '');
+            setOrganism(d.result?.culture?.organism || '');
+      setAbx(d.result?.culture?.antibiotics || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load test');
     }
@@ -80,6 +85,14 @@ export default function ResultWorkspace() {
         .filter(([, v]) => v !== '')
         .map(([name, value]) => ({ name, value }));
       await api.put(`/results/${id}/draft`, { values: list, comment });
+    }, 'Draft saved');
+      const saveCulture = () =>
+    run(async () => {
+      await api.put(`/results/${id}/culture-draft`, {
+        organism,
+        antibiotics: abx.filter((a) => a.name.trim()),
+        comment,
+      });
     }, 'Draft saved');
 
   const finalize = () => {
@@ -192,8 +205,81 @@ export default function ResultWorkspace() {
         </div>
       )}
 
-      {type !== 'numeric' && (
-        <div className="card">The {type} form is coming in the next step.</div>
+      {type === 'culture' && (
+        <div className="card">
+          <label style={{ color: 'var(--muted)', fontSize: 13 }}>Organism</label>
+          <div style={{ display: 'flex', marginBottom: 14 }}>
+            <Autocomplete
+              kind="organism"
+              value={organism}
+              onChange={setOrganism}
+              placeholder='Type to search, or "No growth"'
+              disabled={locked}
+            />
+          </div>
+
+          <label style={{ color: 'var(--muted)', fontSize: 13 }}>Antibiotics</label>
+          {abx.map((a, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, margin: '6px 0', flexWrap: 'wrap' }}>
+              <Autocomplete
+                kind="antibiotic"
+                value={a.name}
+                onChange={(name) => setAbx((l) => l.map((x, j) => (j === i ? { ...x, name } : x)))}
+                placeholder="Antibiotic"
+                disabled={locked}
+              />
+              <select
+                disabled={locked}
+                value={a.interpretation}
+                onChange={(e) =>
+                  setAbx((l) => l.map((x, j) => (j === i ? { ...x, interpretation: e.target.value } : x)))
+                }
+              >
+                <option value="S">S</option>
+                <option value="I">I</option>
+                <option value="R">R</option>
+              </select>
+              {!locked && (
+                <button onClick={() => setAbx((l) => l.filter((_, j) => j !== i))}>Remove</button>
+              )}
+            </div>
+          ))}
+          {!locked && (
+            <button onClick={() => setAbx((l) => [...l, { name: '', interpretation: 'S' }])}>
+              + Add antibiotic
+            </button>
+          )}
+
+          <textarea
+            placeholder="Comment (optional)"
+            disabled={locked}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            style={{ width: '100%', marginTop: 12 }}
+            rows={2}
+          />
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            {!locked && (
+              <>
+                <button onClick={saveCulture} disabled={busy}>Save draft</button>
+                <button
+                  onClick={finalize}
+                  disabled={busy || !result}
+                  style={{ background: 'var(--accent)', color: '#fff' }}
+                >
+                  Finalize
+                </button>
+              </>
+            )}
+            {locked && isAdmin && <button onClick={reopen} disabled={busy}>Reopen</button>}
+            {locked && <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>Locked</span>}
+          </div>
+        </div>
+      )}
+
+      {type === 'descriptive' && (
+        <div className="card">The descriptive form is coming in the next step.</div>
       )}
     </div>
   );
