@@ -16,8 +16,19 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.pre('validate', async function () {
   if (this.orderId) return;
-  const count = await mongoose.model('Order').countDocuments();
-  this.orderId = `ORD-${String(count + 1).padStart(6, '0')}`;
+
+  // Pakistan date (UTC+5)
+  const pk = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString();
+  const year = pk.slice(0, 4);
+  const month = pk.slice(5, 7);
+  const day = pk.slice(8, 10);
+  const prefix = `${year}-${day}${month}-`;
+
+  const count = await mongoose
+    .model('Order')
+    .countDocuments({ orderId: { $regex: `^${prefix}` } });
+
+  this.orderId = `${prefix}${String(count + 1).padStart(2, '0')}`;
 });
 
 export default mongoose.model('Order', orderSchema);
