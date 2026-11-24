@@ -1,3 +1,5 @@
+import path from 'path';
+import { REPORTS_DIR } from '../services/pdfService.js';
 import Report from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
@@ -136,6 +138,35 @@ export const rejectReport = async (req, res, next) => {
     await report.save();
 
     res.json({ report });
+  } catch (err) {
+    next(err);
+  }
+};
+export const downloadReport = async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ orderId: req.params.orderId });
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const report = await Report.findOne({ order: order._id });
+    if (!report || report.versions.length === 0) {
+      return res.status(404).json({ message: 'No report for this order yet' });
+    }
+
+    if (req.user.role === 'receptionist' && report.status !== 'approved') {
+      return res.status(403).json({ message: 'This report is not approved yet' });
+    }
+
+    const latest = report.versions[report.versions.length - 1];
+    const fullPath = path.join(REPORTS_DIR, path.basename(latest.pdfPath));
+
+    report.downloads.push({ by: req.user._id, version: latest.version });
+    await report.save();
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${latest.pdfPath}"`);
+    res.sendFile(fullPath, (err) => {
+      if (err && !res.headersSent) next(err);
+    });
   } catch (err) {
     next(err);
   }

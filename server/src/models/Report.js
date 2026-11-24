@@ -33,6 +33,14 @@ const reportSchema = new mongoose.Schema(
     decisions: { type: [decisionSchema], default: [] },
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvedAt: { type: Date },
+        downloads: [
+      {
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        at: { type: Date, default: Date.now },
+        version: { type: Number },
+        _id: false,
+      },
+    ],
   },
   { timestamps: true }
 );
