@@ -1,4 +1,6 @@
 import OrderTest from '../models/OrderTest.js';
+import TestCatalog from '../models/TestCatalog.js';
+import Result from '../models/Result.js';
 
 export const getQueue = async (req, res, next) => {
   try {
@@ -56,6 +58,80 @@ export const openTest = async (req, res, next) => {
     await ot.save();
 
     res.json({ test: ot });
+  } catch (err) {
+    next(err);
+  }
+};
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const GROUPS = {
+  pending: ['received'],
+  processing: ['in_progress'],
+  completed: ['completed'],
+};
+
+export const listWorkspace = async (req, res, next) => {
+  try {
+    const group = req.query.group || 'pending';
+    if (!GROUPS[group]) {
+      return res.status(400).json({ message: 'group must be pending, processing or completed' });
+    }
+
+    const filter = { status: { $in: GROUPS[group] } };
+    if (req.query.department) filter['testSnapshot.department'] = req.query.department;
+
+    let rows = await OrderTest.find(filter)
+      .populate({
+        path: 'order',
+        select: 'orderId priority patient',
+        populate: { path: 'patient', select: 'patientId name age gender' },
+      })
+      .populate('startedBy', 'name')
+      .sort({ updatedAt: -1 })
+      .limit(200)
+      .lean();
+
+    const q = (req.query.q || '').trim();
+    if (q) {
+      const p = new RegExp(escapeRegex(q), 'i');
+      rows = rows.filter(
+        (r) =>
+          p.test(r.testSnapshot.name) ||
+          p.test(r.testSnapshot.code) ||
+          p.test(r.order.orderId) ||
+          p.test(r.order.patient.name) ||
+          p.test(r.order.patient.patientId)
+      );
+    }
+
+    res.json({ group, count: rows.length, rows });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getWorkItem = async (req, res, next) => {
+  try {
+    const ot = await OrderTest.findById(req.params.id)
+      .populate({
+        path: 'order',
+        select: 'orderId priority patient',
+        populate: { path: 'patient', select: 'patientId name age gender' },
+      })
+      .populate('startedBy', 'name')
+      .lean();
+
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    const catalog = await TestCatalog.findById(ot.test).lean();
+    const result = await Result.findOne({ orderTest: ot._id }).lean();
+
+    res.json({
+      test: ot,
+      parameters: catalog?.parameters || [],
+      allowedValues: catalog?.allowedValues || [],
+      result,
+    });
   } catch (err) {
     next(err);
   }
