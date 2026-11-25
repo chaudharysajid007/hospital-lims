@@ -1,5 +1,4 @@
 import PDFDocument from 'pdfkit';
-import fs from 'fs';
 import path from 'path';
 import { LAB } from '../config/lab.js';
 
@@ -8,21 +7,27 @@ export const REPORTS_DIR = path.resolve('storage/reports');
 const fmt = (d) =>
   new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', hour12: false });
 
+const has = (n) => n !== undefined && n !== null;
+
 const rangeText = (v) => {
-  if (v.refLow !== undefined && v.refHigh !== undefined) return `${v.refLow} - ${v.refHigh}`;
-  if (v.refLow !== undefined) return `>= ${v.refLow}`;
-  if (v.refHigh !== undefined) return `<= ${v.refHigh}`;
+  if (has(v.refLow) && has(v.refHigh)) return `${v.refLow} - ${v.refHigh}`;
+  if (has(v.refLow)) return `>= ${v.refLow}`;
+  if (has(v.refHigh)) return `<= ${v.refHigh}`;
   return '-';
 };
 
-const ensureSpace = (doc, needed) => {
-  if (doc.y + needed > doc.page.height - 90) doc.addPage();
+const flagOf = (v) => {
+  const value = Number(v.value);
+  if (has(v.refLow) && value < v.refLow) return 'low';
+  if (has(v.refHigh) && value > v.refHigh) return 'high';
+  if (has(v.refLow) || has(v.refHigh)) return 'normal';
+  return 'none';
 };
 
 export const generateReportPdf = ({ reportId, version, patient, order, results }) =>
   new Promise((resolve, reject) => {
     const fileName = `${reportId}-v${version}.pdf`;
-    const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve({ fileName, buffer: Buffer.concat(chunks) }));
@@ -30,76 +35,107 @@ export const generateReportPdf = ({ reportId, version, patient, order, results }
 
     const left = 40;
     const width = doc.page.width - 80;
+    const bottomLimit = doc.page.height - 120;
+    const generated = fmt(new Date());
 
-    // Header
-    doc.font('Helvetica-Bold').fontSize(20).text(LAB.name, { align: 'center' });
-    doc.font('Helvetica').fontSize(10).text(`${LAB.address}  |  Phone: ${LAB.phone}`, { align: 'center' });
-    doc.moveDown(0.5);
-    doc.moveTo(left, doc.y).lineTo(left + width, doc.y).stroke();
-    doc.moveDown(0.5);
+    const drawHeader = () => {
+      doc.font('Helvetica-Bold').fontSize(20).text(LAB.name, left, 40, { width, align: 'center' });
+      doc
+        .font('Helvetica')
+        .fontSize(10)
+        .text(`${LAB.address}  |  Phone: ${LAB.phone}`, left, 66, { width, align: 'center' });
+      doc.moveTo(left, 84).lineTo(left + width, 84).stroke();
+      doc.font('Helvetica-Bold').fontSize(12).text('LABORATORY REPORT', left, 92, { width, align: 'center' });
 
-    // Patient block
-    doc.font('Helvetica-Bold').fontSize(12).text('LABORATORY REPORT', { align: 'center' });
-    doc.moveDown(0.5);
-    doc.fontSize(10);
-    const rows = [
-      ['Patient', patient.name, 'Patient ID', patient.patientId],
-      ['Age / Gender', `${patient.age} / ${patient.gender}`, 'Order ID', order.orderId],
-      ['Report ID', `${reportId} (v${version})`, 'Generated', fmt(new Date())],
-    ];
-    for (const [a, b, c, d] of rows) {
-      const y = doc.y;
-      doc.font('Helvetica-Bold').text(`${a}:`, left, y, { width: 80, continued: false });
-      doc.font('Helvetica').text(String(b), left + 80, y, { width: 170 });
-      doc.font('Helvetica-Bold').text(`${c}:`, left + 270, y, { width: 80 });
-      doc.font('Helvetica').text(String(d), left + 350, y, { width: 170 });
-      doc.y = y + 16;
-    }
-    doc.moveDown(0.5);
-    doc.moveTo(left, doc.y).lineTo(left + width, doc.y).stroke();
-    doc.moveDown(0.5);
+      const rows = [
+        ['Patient', patient.name, 'Patient ID', patient.patientId],
+        ['Age / Gender', `${patient.age} / ${patient.gender}`, 'Order ID', order.orderId],
+        ['Report ID', `${reportId} (v${version})`, 'Generated', generated],
+      ];
+      let y = 112;
+      doc.fontSize(10);
+      for (const [a, b, c, d] of rows) {
+        doc.font('Helvetica-Bold').text(`${a}:`, left, y, { width: 80, lineBreak: false });
+        doc.font('Helvetica').text(String(b), left + 80, y, { width: 180, lineBreak: false });
+        doc.font('Helvetica-Bold').text(`${c}:`, left + 270, y, { width: 80, lineBreak: false });
+        doc.font('Helvetica').text(String(d), left + 350, y, { width: 170, lineBreak: false });
+        y += 16;
+      }
+      doc.moveTo(left, y + 4).lineTo(left + width, y + 4).stroke();
+      doc.y = y + 18;
+    };
 
-    // Results
-    for (const r of results) {
-      ensureSpace(doc, 80);
-      doc.font('Helvetica-Bold').fontSize(12).text(r.testSnapshot.name, left, doc.y);
-      doc.moveDown(0.3);
+    const newPage = () => {
+      doc.addPage();
+      drawHeader();
+    };
+
+    const ensureSpace = (needed) => {
+      if (doc.y + needed > bottomLimit) newPage();
+    };
+
+    results.forEach((r, index) => {
+      if (index === 0) drawHeader();
+      else newPage();
+
+      doc.font('Helvetica-Bold').fontSize(14).text(r.testSnapshot.name, left, doc.y);
+      doc.moveDown(0.5);
       doc.fontSize(10);
 
       if (r.numericValues && r.numericValues.length > 0) {
         const cols = [left, left + 200, left + 280, left + 340, left + 440];
-        let y = doc.y;
-        ['Parameter', 'Result', 'Unit', 'Reference', 'Flag'].forEach((h, i) =>
-          doc.font('Helvetica-Bold').text(h, cols[i], y)
-        );
-        doc.y = y + 15;
+        const heading = () => {
+          const y = doc.y;
+          ['Parameter', 'Result', 'Unit', 'Reference', 'Flag'].forEach((h, i) =>
+            doc.font('Helvetica-Bold').text(h, cols[i], y, { lineBreak: false })
+          );
+          doc.y = y + 16;
+        };
+        heading();
         for (const v of r.numericValues) {
-          ensureSpace(doc, 20);
-          y = doc.y;
-          const abnormal = v.flag === 'low' || v.flag === 'high';
-          doc.font('Helvetica').text(v.name, cols[0], y, { width: 195 });
-          doc.font(abnormal ? 'Helvetica-Bold' : 'Helvetica').text(String(v.value), cols[1], y);
-          doc.font('Helvetica').text(v.unit || '', cols[2], y, { width: 55 });
-          doc.text(rangeText(v), cols[3], y, { width: 95 });
-          doc.font('Helvetica-Bold').text(abnormal ? v.flag.toUpperCase() : '', cols[4], y);
-          doc.y = y + 15;
+          if (doc.y + 20 > bottomLimit) {
+            newPage();
+            heading();
+          }
+          const y = doc.y;
+          const flag = flagOf(v);
+          const abnormal = flag === 'low' || flag === 'high';
+          doc.font('Helvetica').text(v.name, cols[0], y, { width: 195, lineBreak: false });
+          doc.font(abnormal ? 'Helvetica-Bold' : 'Helvetica').text(String(v.value), cols[1], y, { lineBreak: false });
+          doc.font('Helvetica').text(v.unit || '', cols[2], y, { width: 55, lineBreak: false });
+          doc.text(rangeText(v), cols[3], y, { width: 95, lineBreak: false });
+          doc
+            .font(abnormal ? 'Helvetica-Bold' : 'Helvetica')
+            .text(
+              flag === 'high' ? 'HIGH' : flag === 'low' ? 'LOW' : flag === 'normal' ? 'Normal' : '',
+              cols[4],
+              y,
+              { lineBreak: false }
+            );
+          doc.y = y + 16;
         }
       } else if (r.culture && r.culture.organism) {
         doc.font('Helvetica-Bold').text('Organism: ', left, doc.y, { continued: true });
         doc.font('Helvetica').text(r.culture.organism);
         const abx = r.culture.antibiotics || [];
         if (abx.length > 0) {
-          doc.moveDown(0.3);
-          let y = doc.y;
-          doc.font('Helvetica-Bold').text('Antibiotic', left, y);
-          doc.text('Result (S / I / R)', left + 300, y);
-          doc.y = y + 15;
+          doc.moveDown(0.5);
+          const heading = () => {
+            const y = doc.y;
+            doc.font('Helvetica-Bold').text('Antibiotic', left, y, { lineBreak: false });
+            doc.text('Result (S / I / R)', left + 300, y, { lineBreak: false });
+            doc.y = y + 16;
+          };
+          heading();
           for (const a of abx) {
-            ensureSpace(doc, 20);
-            y = doc.y;
-            doc.font('Helvetica').text(a.name, left, y, { width: 290 });
-            doc.font('Helvetica-Bold').text(a.interpretation, left + 300, y);
-            doc.y = y + 15;
+            if (doc.y + 20 > bottomLimit) {
+              newPage();
+              heading();
+            }
+            const y = doc.y;
+            doc.font('Helvetica').text(a.name, left, y, { width: 290, lineBreak: false });
+            doc.font('Helvetica-Bold').text(a.interpretation, left + 300, y, { lineBreak: false });
+            doc.y = y + 16;
           }
         }
       } else if (r.descriptiveValue) {
@@ -108,20 +144,33 @@ export const generateReportPdf = ({ reportId, version, patient, order, results }
       }
 
       if (r.comment) {
-        doc.moveDown(0.3);
-        doc.font('Helvetica-Oblique').text(`Comment: ${r.comment}`, left, doc.y);
+        ensureSpace(40);
+        doc.moveDown(0.5);
+        doc.font('Helvetica-Oblique').text(`Comment: ${r.comment}`, left, doc.y, { width });
       }
-      doc.moveDown(1);
-    }
-
-    // Signature
-    ensureSpace(doc, 70);
-    doc.moveDown(2);
-    doc.moveTo(left + width - 180, doc.y).lineTo(left + width, doc.y).stroke();
-    doc.font('Helvetica').fontSize(10).text(LAB.signatureTitle, left + width - 180, doc.y + 4, {
-      width: 180,
-      align: 'center',
     });
+
+    // Signature and page numbers on every page
+    const range = doc.bufferedPageRange();
+    for (let i = 0; i < range.count; i++) {
+      doc.switchToPage(range.start + i);
+      doc.page.margins.bottom = 0;
+      const h = doc.page.height;
+
+      doc.moveTo(left + width - 180, h - 90).lineTo(left + width, h - 90).stroke();
+      doc
+        .font('Helvetica')
+        .fontSize(10)
+        .text(LAB.signatureTitle, left + width - 180, h - 84, { width: 180, align: 'center', lineBreak: false });
+
+      doc
+        .fontSize(8)
+        .text(`${reportId} (v${version})  |  ${patient.name}  |  Page ${i + 1} of ${range.count}`, left, h - 40, {
+          width,
+          align: 'center',
+          lineBreak: false,
+        });
+    }
 
     doc.end();
   });
