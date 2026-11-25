@@ -1,0 +1,9 @@
+{
+  "name": "hospital-lims",
+  "private": true,
+  "scripts": {
+    "heroku-postbuild": "cd server && npm install",
+    "start": "cd server && npm start"
+  },
+  "engines": { "node": ">=20" }
+}
