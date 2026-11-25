@@ -1,18 +1,20 @@
-const COLORS = {
-  ordered: '#8a8a8a',
-  received: '#3b82f6',
-  rejected: '#ef4444',
-  partially_rejected: '#ef4444',
-  in_progress: '#f59e0b',
-  completed: '#22c55e',
-  draft: '#f59e0b',
-  final: '#22c55e',
-  under_validation: '#f59e0b',
-  approved: '#22c55e',
+const STYLES = {
+  ordered: { color: '#f59e0b', label: 'waiting for receiving' },
+  received: { color: '#3b82f6', label: 'received' },
+  rejected: { color: '#ef4444', label: 'rejected' },
+  partially_rejected: { color: '#ef4444', label: 'sample rejected' },
+  in_progress: { color: '#f59e0b', label: 'in progress' },
+  completed: { color: '#22c55e', label: 'completed' },
+  draft: { color: '#f59e0b', label: 'draft' },
+  final: { color: '#22c55e', label: 'final' },
+  under_validation: { color: '#f59e0b', label: 'under validation' },
+  approved: { color: '#22c55e', label: 'approved' },
+  urgent: { color: '#ef4444', label: 'URGENT' },
+  blocked: { color: '#ef4444', label: 'blocked' },
 };
 
 export default function StatusBadge({ status }) {
-  const color = COLORS[status] || '#8a8a8a';
+  const s = STYLES[status] || { color: '#8a8a8a', label: String(status).replace(/_/g, ' ') };
   return (
     <span
       style={{
@@ -20,12 +22,12 @@ export default function StatusBadge({ status }) {
         padding: '2px 10px',
         borderRadius: 999,
         fontSize: 12,
-        color,
-        border: `1px solid ${color}`,
+        color: s.color,
+        border: `1px solid ${s.color}`,
         whiteSpace: 'nowrap',
       }}
     >
-      {String(status).replace(/_/g, ' ')}
+      {s.label}
     </span>
   );
 }

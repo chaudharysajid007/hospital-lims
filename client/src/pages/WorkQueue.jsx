@@ -94,7 +94,7 @@ export default function WorkQueue() {
             >
               <div>
                 <strong>{r.testSnapshot.name}</strong>{' '}
-                {r.order.priority === 'urgent' && <StatusBadge status="rejected" />}
+                {r.order.priority === 'urgent' && <StatusBadge status="urgent" />}
                 <div style={{ color: 'var(--muted)', fontSize: 13 }}>
                   {r.order.patient.name} ({r.order.patient.patientId}) · {r.order.orderId} ·{' '}
                   {r.testSnapshot.department.replace(/_/g, ' ')} · {r.testSnapshot.specimenType}

@@ -108,7 +108,7 @@ export default function TrackOrder() {
             >
               <div>
                 <strong>{o.orderId}</strong>{' '}
-                {o.priority === 'urgent' && <StatusBadge status="rejected" />}
+                {o.priority === 'urgent' && <StatusBadge status="urgent" />}
                 <div style={{ color: 'var(--muted)', fontSize: 13 }}>
                   {o.patient.name} ({o.patient.patientId}) · {o.completedCount}/{o.testCount} done
                 </div>

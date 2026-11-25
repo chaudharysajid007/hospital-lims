@@ -153,7 +153,7 @@ export default function Users() {
             </div>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <StatusBadge status={u.role.replace(/_/g, ' ')} />
-              {!u.isActive && <StatusBadge status="rejected" />}
+              {!u.isActive && <StatusBadge status="blocked" />}
               {u.role !== 'super_admin' && (
                 <>
                   <button onClick={() => changePw(u)}>Change password</button>
