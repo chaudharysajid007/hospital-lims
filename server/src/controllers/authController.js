@@ -16,8 +16,14 @@ export const login = async (req, res, next) => {
 
     const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
 
-    if (!user || !user.isActive || !(await user.matchPassword(password))) {
+    if (!user || !(await user.matchPassword(password))) {
       return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({
+        message: 'Access blocked. Your account has been blocked. Please contact the Super Admin.',
+      });
     }
 
     res.json({
