@@ -162,15 +162,25 @@ export default function NewOrder() {
                     value={form.age}
                     onChange={(e) => setForm({ ...form, age: e.target.value })}
                   />
-                  <select
-                    style={{ flex: 1 }}
-                    value={form.gender}
-                    onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                  >
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </select>
+                  <div style={{ flex: 1, display: 'flex', gap: 6 }}>
+                    {['male', 'female', 'other'].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setForm({ ...form, gender: g })}
+                        style={{
+                          flex: 1,
+                          padding: '8px 4px',
+                          textTransform: 'capitalize',
+                          ...(form.gender === g
+                            ? { borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
+                            : {}),
+                        }}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <input
                   placeholder="Phone"
@@ -221,10 +231,32 @@ export default function NewOrder() {
       <div className="card">
         <strong>3. Details</strong>
         <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-          <select value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="routine">Routine</option>
-            <option value="urgent">Urgent</option>
-          </select>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => setPriority('routine')}
+              style={{
+                flex: 1,
+                ...(priority === 'routine'
+                  ? { borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
+                  : {}),
+              }}
+            >
+              Routine
+            </button>
+            <button
+              type="button"
+              onClick={() => setPriority('urgent')}
+              style={{
+                flex: 1,
+                ...(priority === 'urgent'
+                  ? { borderColor: '#ef4444', color: '#ef4444', fontWeight: 600 }
+                  : {}),
+              }}
+            >
+              Urgent
+            </button>
+          </div>
           <input
             placeholder="Referring doctor (optional)"
             value={doctor}
