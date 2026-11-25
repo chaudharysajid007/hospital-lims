@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
+import { useDialog } from '../context/DialogContext';
 
 const EMPTY = { name: '', age: '', gender: 'male', phone: '', address: '' };
 
 export default function NewOrder() {
+  const { confirm } = useDialog();
   const [q, setQ] = useState('');
   const [found, setFound] = useState(null);
   const [patient, setPatient] = useState(null);
@@ -56,7 +58,12 @@ export default function NewOrder() {
     setError('');
     if (!patient) return setError('Select or register a patient first');
     if (selected.length === 0) return setError('Select at least one test');
-    if (!window.confirm(`Create order for ${patient.name} with ${selected.length} test(s)?`)) return;
+
+    const ok = await confirm(`Create order for ${patient.name} with ${selected.length} test(s)?`, {
+      title: 'Create order',
+      okText: 'Create',
+    });
+    if (!ok) return;
 
     setBusy(true);
     try {

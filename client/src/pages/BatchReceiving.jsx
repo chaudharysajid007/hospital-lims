@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
+import { useDialog } from '../context/DialogContext';
 
 export default function BatchReceiving() {
+  const { confirm } = useDialog();
   const inputRef = useRef(null);
   const [orderId, setOrderId] = useState('');
   const [detail, setDetail] = useState(null);
@@ -46,7 +48,12 @@ export default function BatchReceiving() {
       setError(`Enter a rejection reason for ${missing.testCode}`);
       return;
     }
-    if (!window.confirm(`Submit ${decisions.length} decision(s) for ${detail.order.orderId}?`)) return;
+
+    const ok = await confirm(`Submit ${decisions.length} decision(s) for ${detail.order.orderId}?`, {
+      title: 'Submit decisions',
+      okText: 'Submit',
+    });
+    if (!ok) return;
 
     setBusy(true);
     try {
@@ -82,7 +89,7 @@ export default function BatchReceiving() {
           ref={inputRef}
           autoFocus
           style={{ flex: 1 }}
-          placeholder="Order ID (e.g. ORD-000002)"
+          placeholder="Order ID (e.g. 2026-2511-01)"
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
         />

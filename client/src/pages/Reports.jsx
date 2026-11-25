@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 const fmt = (d) =>
   d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', hour12: false }) : '-';
@@ -10,9 +11,11 @@ const fmt = (d) =>
 export default function Reports() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { confirm, prompt } = useDialog();
   const role = user.role;
   const isTech = role === 'technician';
   const isSuper = role === 'super_admin';
+  const isRecep = role === 'receptionist';
 
   const [list, setList] = useState([]);
   const [orderId, setOrderId] = useState('');
@@ -76,31 +79,59 @@ export default function Reports() {
   const create = () =>
     act(() => api.post(`/reports/${current}`), 'Report created and sent to Super Admin');
 
-  const approve = () => {
-    if (!window.confirm(`Approve the report for ${current}?`)) return;
+  const approve = async () => {
+    const ok = await confirm(`Approve the report for ${current}? It will be released to reception.`, {
+      title: 'Approve report',
+      okText: 'Approve',
+    });
+    if (!ok) return;
     act(() => api.post(`/reports/${current}/approve`), 'Report approved');
   };
 
-  const reject = () => {
-    const reason = window.prompt('Reason for rejection (required):');
-    if (!reason || !reason.trim()) return;
+  const reject = async () => {
+    const reason = await prompt('The tests will go back to the technician. Write the reason.', {
+      title: 'Reject report',
+      placeholder: 'Reason (required)',
+      okText: 'Reject',
+      danger: true,
+    });
+    if (!reason) return;
     act(
       () => api.post(`/reports/${current}/reject`, { reason }),
       'Report rejected and sent back to the technician'
     );
   };
 
-  const viewPdf = async () => {
+  const fetchPdfBlob = async (id) => {
+    const res = await api.get(`/reports/${id}/pdf`, { responseType: 'blob' });
+    return URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+  };
+
+  const viewPdf = async (id) => {
     setError('');
     const win = window.open('', '_blank');
     try {
-      const res = await api.get(`/reports/${current}/pdf`, { responseType: 'blob' });
-      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const url = await fetchPdfBlob(id);
       if (win) win.location.href = url;
       else window.location.href = url;
     } catch {
       if (win) win.close();
-      setError('Could not open the PDF. The report may not be approved yet.');
+      setError('Could not open the PDF.');
+    }
+  };
+
+  const downloadPdf = async (id) => {
+    setError('');
+    try {
+      const url = await fetchPdfBlob(id);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${id}-report.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      setError('Could not download. The report may not be approved yet.');
     }
   };
 
@@ -108,7 +139,7 @@ export default function Reports() {
     ? 'Pending validation'
     : isTech
     ? 'Rejected, needs correction'
-    : 'Approved reports';
+    : 'Approved reports (ready for patient)';
 
   const lastReject = report?.decisions?.filter((d) => d.action === 'rejected').slice(-1)[0];
 
@@ -127,21 +158,32 @@ export default function Reports() {
         {list.map((r) => (
           <div
             key={r._id}
-            onClick={() => fetchReport(r.order.orderId)}
             style={{
               display: 'flex',
               justifyContent: 'space-between',
+              alignItems: 'center',
               gap: 10,
               padding: '10px 0',
               borderBottom: '1px solid var(--border)',
-              cursor: 'pointer',
               flexWrap: 'wrap',
             }}
           >
-            <span>
+            <span
+              onClick={() => fetchReport(r.order.orderId)}
+              style={{ cursor: 'pointer', flex: 1, minWidth: 180 }}
+            >
               {r.order.orderId} · {r.order.patient.name} ({r.order.patient.patientId})
             </span>
-            <StatusBadge status={r.status} />
+            {isRecep ? (
+              <button
+                onClick={() => downloadPdf(r.order.orderId)}
+                style={{ background: 'var(--accent)', color: '#fff' }}
+              >
+                Download PDF
+              </button>
+            ) : (
+              <StatusBadge status={r.status} />
+            )}
           </div>
         ))}
       </div>
@@ -149,7 +191,7 @@ export default function Reports() {
       <form onSubmit={lookup} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
         <input
           style={{ flex: 1 }}
-          placeholder="Find by order ID (e.g. ORD-000003)"
+          placeholder="Find by order ID (e.g. 2026-2511-01)"
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
         />
@@ -169,7 +211,7 @@ export default function Reports() {
             </button>
           ) : (
             <p style={{ color: 'var(--muted)', marginBottom: 0 }}>
-              A technician must create it first.
+              The report is not ready yet.
             </p>
           )}
         </div>
@@ -190,13 +232,19 @@ export default function Reports() {
             )}
           </p>
 
+          {isRecep && report.status !== 'approved' && (
+            <p style={{ color: '#f59e0b' }}>
+              This report is not verified by Super Admin yet. It cannot be given to the patient.
+            </p>
+          )}
+
           {report.status === 'rejected' && lastReject && (
             <div style={{ marginBottom: 10 }}>
               <p style={{ color: '#ef4444', margin: '0 0 4px' }}>Rejected: {lastReject.reason}</p>
               {isTech && (
                 <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
-                  The tests are back in your Work Queue. Correct and finalize them, then create the
-                  report again.
+                  The tests are back in your Work Queue. Correct and finalize them, and the report
+                  is sent again automatically.
                 </p>
               )}
             </div>
@@ -208,7 +256,7 @@ export default function Reports() {
             </div>
           ))}
 
-          {report.decisions.length > 0 && (
+          {report.decisions.length > 0 && !isRecep && (
             <div style={{ marginTop: 10 }}>
               <strong style={{ fontSize: 13 }}>Decisions</strong>
               {report.decisions.map((d, i) => (
@@ -221,8 +269,16 @@ export default function Reports() {
           )}
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-            {(isSuper || isTech || report.status === 'approved') && (
-              <button onClick={viewPdf}>{isSuper ? 'View PDF' : 'Open PDF'}</button>
+            {isRecep && report.status === 'approved' && (
+              <button
+                onClick={() => downloadPdf(current)}
+                style={{ background: 'var(--accent)', color: '#fff' }}
+              >
+                Download PDF
+              </button>
+            )}
+            {(isSuper || isTech) && (
+              <button onClick={() => viewPdf(current)}>{isSuper ? 'View PDF' : 'Open PDF'}</button>
             )}
             {isSuper && report.status === 'under_validation' && (
               <>
@@ -243,16 +299,7 @@ export default function Reports() {
               </>
             )}
             {isTech && report.status === 'rejected' && (
-              <>
-                <button onClick={() => navigate('/queue')}>Go to Work Queue</button>
-                <button
-                  onClick={create}
-                  disabled={busy}
-                  style={{ background: 'var(--accent)', color: '#fff' }}
-                >
-                  {busy ? 'Creating...' : 'Create report again'}
-                </button>
-              </>
+              <button onClick={() => navigate('/queue')}>Go to Work Queue</button>
             )}
           </div>
         </div>

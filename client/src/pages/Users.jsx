@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
+import { useDialog } from '../context/DialogContext';
 
 const ROLES = ['super_admin', 'technician', 'receptionist'];
 const EMPTY = { name: '', email: '', password: '', role: 'technician' };
 
 export default function Users() {
+  const { confirm, prompt } = useDialog();
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
@@ -47,7 +49,12 @@ export default function Users() {
   const toggle = async (u) => {
     const next = !u.isActive;
     const verb = next ? 'Unblock' : 'Block';
-    if (!window.confirm(`${verb} ${u.name} (${u.email})?`)) return;
+    const ok = await confirm(`${u.name} (${u.email})`, {
+      title: `${verb} user`,
+      okText: verb,
+      danger: !next,
+    });
+    if (!ok) return;
     setError('');
     setMessage('');
     try {
@@ -60,7 +67,11 @@ export default function Users() {
   };
 
   const changePw = async (u) => {
-    const pw = window.prompt(`New password for ${u.name} (min 8 characters):`);
+    const pw = await prompt(`Type a new password for ${u.name} (min 8 characters).`, {
+      title: 'Change password',
+      placeholder: 'New password',
+      okText: 'Change',
+    });
     if (!pw) return;
     if (pw.length < 8) {
       setError('Password must be at least 8 characters');

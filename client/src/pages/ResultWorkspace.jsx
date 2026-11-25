@@ -1,9 +1,10 @@
-import Autocomplete from '../components/Autocomplete';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
+import Autocomplete from '../components/Autocomplete';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 const pickRange = (p, gender) => {
   if (gender === 'male' && (p.refLowMale != null || p.refHighMale != null))
@@ -24,15 +25,16 @@ export default function ResultWorkspace() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { confirm, prompt } = useDialog();
   const [data, setData] = useState(null);
   const [values, setValues] = useState({});
   const [comment, setComment] = useState('');
+  const [organism, setOrganism] = useState('');
+  const [abx, setAbx] = useState([]);
+  const [descValue, setDescValue] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-    const [organism, setOrganism] = useState('');
-  const [abx, setAbx] = useState([]);
-    const [descValue, setDescValue] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -44,9 +46,9 @@ export default function ResultWorkspace() {
       });
       setValues(v);
       setComment(d.result?.comment || '');
-            setOrganism(d.result?.culture?.organism || '');
+      setOrganism(d.result?.culture?.organism || '');
       setAbx(d.result?.culture?.antibiotics || []);
-            setDescValue(d.result?.descriptiveValue || '');
+      setDescValue(d.result?.descriptiveValue || '');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load test');
     }
@@ -62,7 +64,7 @@ export default function ResultWorkspace() {
   const { test, parameters, result } = data;
   const patient = test.order.patient;
   const type = test.testSnapshot.templateType;
-  const isAdmin = ['super_admin', 'technician'].includes(user.role);
+  const canReopen = ['super_admin', 'technician'].includes(user.role);
   const locked = result?.status === 'final' || test.status === 'completed';
   const flags = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.flag]));
 
@@ -71,8 +73,8 @@ export default function ResultWorkspace() {
     setMessage('');
     setBusy(true);
     try {
-      await fn();
-      setMessage(okMsg);
+      const custom = await fn();
+      setMessage(typeof custom === 'string' ? custom : okMsg);
       await load();
     } catch (err) {
       setError(err.response?.data?.message || 'Action failed');
@@ -81,14 +83,15 @@ export default function ResultWorkspace() {
     }
   };
 
-  const saveDraft = () =>
+  const saveNumeric = () =>
     run(async () => {
       const list = Object.entries(values)
         .filter(([, v]) => v !== '')
         .map(([name, value]) => ({ name, value }));
       await api.put(`/results/${id}/draft`, { values: list, comment });
     }, 'Draft saved');
-      const saveCulture = () =>
+
+  const saveCulture = () =>
     run(async () => {
       await api.put(`/results/${id}/culture-draft`, {
         organism,
@@ -96,28 +99,65 @@ export default function ResultWorkspace() {
         comment,
       });
     }, 'Draft saved');
-      const saveDescriptive = () =>
+
+  const saveDescriptive = () =>
     run(async () => {
       await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment });
     }, 'Draft saved');
 
-  const finalize = () => {
-    if (!window.confirm('Finalize this result? It will be locked.')) return;
+  const finalize = async () => {
+    const ok = await confirm('This result will be locked after finalizing.', {
+      title: 'Finalize result',
+      okText: 'Finalize',
+    });
+    if (!ok) return;
     run(async () => {
       const { data: d } = await api.post(`/results/${id}/finalize`);
-      setMessage(
-        d.reportSubmitted
-          ? 'Result finalized. All tests done: report sent to Super Admin.'
-          : 'Result finalized. Waiting for the other tests of this order.'
-      );
-    }, '');
+      return d.reportSubmitted
+        ? 'Result finalized. All tests done: report sent to Super Admin.'
+        : 'Result finalized. Waiting for the other tests of this order.';
+    }, 'Result finalized');
   };
 
-  const reopen = () => {
-    const reason = window.prompt('Reason for reopening (required):');
-    if (!reason || !reason.trim()) return;
+  const reopen = async () => {
+    const reason = await prompt('Why do you need to reopen this result?', {
+      title: 'Reopen result',
+      placeholder: 'Reason (required)',
+      okText: 'Reopen',
+    });
+    if (!reason) return;
     run(() => api.post(`/results/${id}/reopen`, { reason }), 'Result reopened');
   };
+
+  const actions = (saveFn, saveDisabled = false) => (
+    <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+      {!locked && (
+        <>
+          <button onClick={saveFn} disabled={busy || saveDisabled}>Save draft</button>
+          <button
+            onClick={finalize}
+            disabled={busy || !result}
+            style={{ background: 'var(--accent)', color: '#fff' }}
+          >
+            Finalize
+          </button>
+        </>
+      )}
+      {locked && canReopen && <button onClick={reopen} disabled={busy}>Reopen</button>}
+      {locked && <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>Locked</span>}
+    </div>
+  );
+
+  const commentBox = (
+    <textarea
+      placeholder="Comment (optional)"
+      disabled={locked}
+      value={comment}
+      onChange={(e) => setComment(e.target.value)}
+      style={{ width: '100%', marginTop: 12 }}
+      rows={2}
+    />
+  );
 
   return (
     <div>
@@ -146,9 +186,7 @@ export default function ResultWorkspace() {
       {message && <p style={{ color: '#22c55e' }}>{message}</p>}
 
       {type === 'numeric' && parameters.length === 0 && (
-        <div className="card">
-          No parameters are configured for this test yet. Only CBC has parameters so far.
-        </div>
+        <div className="card">No parameters are configured for this test yet.</div>
       )}
 
       {type === 'numeric' && parameters.length > 0 && (
@@ -189,32 +227,8 @@ export default function ResultWorkspace() {
               </div>
             );
           })}
-
-          <textarea
-            placeholder="Comment (optional)"
-            disabled={locked}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            style={{ width: '100%', marginTop: 12 }}
-            rows={2}
-          />
-
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-            {!locked && (
-              <>
-                <button onClick={saveDraft} disabled={busy}>Save draft</button>
-                <button
-                  onClick={finalize}
-                  disabled={busy || !result}
-                  style={{ background: 'var(--accent)', color: '#fff' }}
-                >
-                  Finalize
-                </button>
-              </>
-            )}
-            {locked && isAdmin && <button onClick={reopen} disabled={busy}>Reopen</button>}
-            {locked && <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>Locked</span>}
-          </div>
+          {commentBox}
+          {actions(saveNumeric)}
         </div>
       )}
 
@@ -262,32 +276,8 @@ export default function ResultWorkspace() {
               + Add antibiotic
             </button>
           )}
-
-          <textarea
-            placeholder="Comment (optional)"
-            disabled={locked}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            style={{ width: '100%', marginTop: 12 }}
-            rows={2}
-          />
-
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-            {!locked && (
-              <>
-                <button onClick={saveCulture} disabled={busy}>Save draft</button>
-                <button
-                  onClick={finalize}
-                  disabled={busy || !result}
-                  style={{ background: 'var(--accent)', color: '#fff' }}
-                >
-                  Finalize
-                </button>
-              </>
-            )}
-            {locked && isAdmin && <button onClick={reopen} disabled={busy}>Reopen</button>}
-            {locked && <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>Locked</span>}
-          </div>
+          {commentBox}
+          {actions(saveCulture)}
         </div>
       )}
 
@@ -307,32 +297,8 @@ export default function ResultWorkspace() {
               ))}
             </select>
           </div>
-
-          <textarea
-            placeholder="Comment (optional)"
-            disabled={locked}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            style={{ width: '100%' }}
-            rows={2}
-          />
-
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-            {!locked && (
-              <>
-                <button onClick={saveDescriptive} disabled={busy || !descValue}>Save draft</button>
-                <button
-                  onClick={finalize}
-                  disabled={busy || !result}
-                  style={{ background: 'var(--accent)', color: '#fff' }}
-                >
-                  Finalize
-                </button>
-              </>
-            )}
-            {locked && isAdmin && <button onClick={reopen} disabled={busy}>Reopen</button>}
-            {locked && <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>Locked</span>}
-          </div>
+          {commentBox}
+          {actions(saveDescriptive, !descValue)}
         </div>
       )}
     </div>
