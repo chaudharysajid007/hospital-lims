@@ -44,6 +44,38 @@ export default function Users() {
     }
   };
 
+  const toggle = async (u) => {
+    const next = !u.isActive;
+    const verb = next ? 'Unblock' : 'Block';
+    if (!window.confirm(`${verb} ${u.name} (${u.email})?`)) return;
+    setError('');
+    setMessage('');
+    try {
+      await api.patch(`/users/${u._id}/active`, { isActive: next });
+      setMessage(`${u.name} ${next ? 'unblocked' : 'blocked'}`);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Action failed');
+    }
+  };
+
+  const changePw = async (u) => {
+    const pw = window.prompt(`New password for ${u.name} (min 8 characters):`);
+    if (!pw) return;
+    if (pw.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+    setError('');
+    setMessage('');
+    try {
+      await api.post(`/users/${u._id}/password`, { password: pw });
+      setMessage(`Password changed for ${u.name}. Tell them the new password.`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not change password');
+    }
+  };
+
   return (
     <div>
       <h2 style={{ marginTop: 0 }}>Users</h2>
@@ -101,15 +133,31 @@ export default function Users() {
               padding: '10px 0',
               borderBottom: '1px solid var(--border)',
               flexWrap: 'wrap',
+              opacity: u.isActive ? 1 : 0.55,
             }}
           >
             <div>
               <strong>{u.name}</strong>
               <div style={{ color: 'var(--muted)', fontSize: 13 }}>{u.email}</div>
             </div>
-            <span style={{ display: 'flex', gap: 6 }}>
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <StatusBadge status={u.role.replace(/_/g, ' ')} />
               {!u.isActive && <StatusBadge status="rejected" />}
+              {u.role !== 'super_admin' && (
+                <>
+                  <button onClick={() => changePw(u)}>Change password</button>
+                  <button
+                    onClick={() => toggle(u)}
+                    style={
+                      u.isActive
+                        ? { borderColor: '#ef4444', color: '#ef4444' }
+                        : { borderColor: '#22c55e', color: '#22c55e' }
+                    }
+                  >
+                    {u.isActive ? 'Block' : 'Unblock'}
+                  </button>
+                </>
+              )}
             </span>
           </div>
         ))}
