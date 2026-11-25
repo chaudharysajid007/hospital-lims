@@ -21,15 +21,12 @@ const ensureSpace = (doc, needed) => {
 
 export const generateReportPdf = ({ reportId, version, patient, order, results }) =>
   new Promise((resolve, reject) => {
-    fs.mkdirSync(REPORTS_DIR, { recursive: true });
     const fileName = `${reportId}-v${version}.pdf`;
-    const fullPath = path.join(REPORTS_DIR, fileName);
-
     const doc = new PDFDocument({ size: 'A4', margin: 40 });
-    const stream = fs.createWriteStream(fullPath);
-    doc.pipe(stream);
-    stream.on('finish', () => resolve(fileName));
-    stream.on('error', reject);
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve({ fileName, buffer: Buffer.concat(chunks) }));
+    doc.on('error', reject);
 
     const left = 40;
     const width = doc.page.width - 80;

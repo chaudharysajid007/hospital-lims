@@ -5,7 +5,8 @@ export const REPORT_STATUSES = ['under_validation', 'rejected', 'approved'];
 const versionSchema = new mongoose.Schema(
   {
     version: { type: Number, required: true },
-    pdfPath: { type: String, required: true },
+    pdfPath: { type: String },
+    pdfData: { type: Buffer },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     createdAt: { type: Date, default: Date.now },
     resultIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Result' }],

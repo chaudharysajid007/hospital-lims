@@ -41,7 +41,7 @@ export const createReport = async (req, res, next) => {
       await report.validate();
     }
 
-    const pdfPath = await generateReportPdf({
+    const { fileName, buffer } = await generateReportPdf({
       reportId: report.reportId,
       version,
       patient: order.patient,
@@ -70,6 +70,7 @@ export const getReport = async (req, res, next) => {
     if (!order) return res.status(404).json({ message: 'Order not found' });
 
     const report = await Report.findOne({ order: order._id })
+      .select('-versions.pdfData')
       .populate('versions.createdBy', 'name')
       .populate('decisions.by', 'name')
       .populate('approvedBy', 'name');
@@ -184,7 +185,7 @@ export const downloadReport = async (req, res, next) => {
     }
 
     const latest = report.versions[report.versions.length - 1];
-    const fullPath = path.join(REPORTS_DIR, path.basename(latest.pdfPath));
+
 
     report.downloads.push({ by: req.user._id, version: latest.version });
     await report.save();
@@ -192,6 +193,10 @@ export const downloadReport = async (req, res, next) => {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${latest.pdfPath}"`);
     res.setHeader('Cache-Control', 'no-store');
+    if (latest.pdfData) {
+      return res.send(latest.pdfData);
+    }
+    const fullPath = path.join(REPORTS_DIR, path.basename(latest.pdfPath));
     res.sendFile(fullPath, (err) => {
       if (err && !res.headersSent) next(err);
     });
@@ -210,6 +215,7 @@ export const listReports = async (req, res, next) => {
     }
 
     const reports = await Report.find({ status })
+      .select('-versions.pdfData')
       .populate({
         path: 'order',
         select: 'orderId patient',

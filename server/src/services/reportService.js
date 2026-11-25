@@ -29,7 +29,7 @@ export const submitReport = async (orderMongoId, userId) => {
   const version = report.versions.length + 1;
   if (!report.reportId) await report.validate();
 
-  const pdfPath = await generateReportPdf({
+  const { fileName, buffer } = await generateReportPdf({
     reportId: report.reportId,
     version,
     patient: order.patient,
@@ -39,7 +39,8 @@ export const submitReport = async (orderMongoId, userId) => {
 
   report.versions.push({
     version,
-    pdfPath,
+    pdfPath: fileName,
+    pdfData: buffer,
     createdBy: userId,
     resultIds: results.map((r) => r._id),
   });
