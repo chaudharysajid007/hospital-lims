@@ -31,7 +31,8 @@ app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 10,
-    message: { message: 'Too many login attempts. Try again in 15 minutes.' },
+    skipSuccessfulRequests: true,
+    message: { message: 'Too many failed login attempts. Try again in 15 minutes.' },
   })
 );
 
