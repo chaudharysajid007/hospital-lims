@@ -21,6 +21,17 @@ export const CRITICAL_LIMITS = [
   { name: 'Calcium', unit: 'mg/dL', low: 6.0, high: 13.0 },
   { name: 'Calcium (Total)', unit: 'mg/dL', low: 6.0, high: 13.0 },
   { name: 'Phosphorus', unit: 'mg/dL', low: 1.0 },
+  { name: 'Magnesium', unit: 'mg/dL', low: 1.0, high: 4.9 },
+
+  // Blood sugar
+  { name: 'Glucose (Fasting)', unit: 'mg/dL', low: 40, high: 450 },
+  { name: 'Glucose (Random)', unit: 'mg/dL', low: 40, high: 450 },
+  { name: 'Glucose (2 hr after meal)', unit: 'mg/dL', low: 40, high: 450 },
+
+  // Coagulation
+  { name: 'INR', unit: '', high: 5.0 },
+  { name: 'APTT (Patient)', unit: 'sec', high: 100 },
+  { name: 'Fibrinogen', unit: 'mg/dL', low: 100 },
 
   // Blood count
   { name: 'Hemoglobin (Hb)', unit: 'g/dL', low: 7.0, high: 20.0 },
