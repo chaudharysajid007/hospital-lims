@@ -230,13 +230,16 @@ export const reopenResult = async (req, res, next) => {
     const ot = await OrderTest.findById(req.params.orderTestId);
     if (!ot) return res.status(404).json({ message: 'Test not found' });
 
-    if (req.user.role === 'technician') {
-      const report = await Report.findOne({ order: ot.order });
-      if (!report || report.status !== 'rejected') {
-        return res.status(403).json({
-          message: 'Results can only be reopened after the report is rejected',
-        });
-      }
+    const report = await Report.findOne({ order: ot.order });
+    if (report && report.status !== 'rejected') {
+      return res.status(409).json({
+        message: `Cannot reopen: the report is already ${report.status.replace('_', ' ')}. The Super Admin must reject the report first.`,
+      });
+    }
+    if (req.user.role === 'technician' && !report) {
+      return res.status(403).json({
+        message: 'Results can only be reopened after the report is rejected',
+      });
     }
 
     const result = await Result.findOne({ orderTest: ot._id });
