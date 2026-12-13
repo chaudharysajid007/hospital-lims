@@ -1,3 +1,4 @@
+import { createWithRetry } from '../utils/createWithRetry.js';
 import Order, { PRIORITIES } from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Patient from '../models/Patient.js';
@@ -32,7 +33,7 @@ export const createOrder = async (req, res, next) => {
       return res.status(400).json({ message: `Unknown or inactive test code(s): ${missing.join(', ')}` });
     }
 
-    const order = await Order.create({
+    const order = await createWithRetry(Order, 'orderId', {
       patient: patient._id,
       priority,
       referringDoctor,

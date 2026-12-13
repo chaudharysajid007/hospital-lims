@@ -1,3 +1,4 @@
+import { createWithRetry } from '../utils/createWithRetry.js';
 import Patient from '../models/Patient.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -6,7 +7,7 @@ export const createPatient = async (req, res, next) => {
   try {
     const { name, age, gender, phone, address } = req.body;
 
-    const patient = await Patient.create({
+    const patient = await createWithRetry(Patient, 'patientId', {
       name,
       age,
       gender,

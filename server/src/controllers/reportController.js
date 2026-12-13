@@ -51,7 +51,8 @@ export const createReport = async (req, res, next) => {
 
     report.versions.push({
       version,
-      pdfPath,
+      pdfPath: fileName,
+      pdfData: buffer,
       createdBy: req.user._id,
       resultIds: results.map((r) => r._id),
     });
