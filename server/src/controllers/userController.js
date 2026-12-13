@@ -1,3 +1,4 @@
+import { EMAIL_RE } from '../utils/validate.js';
 import User, { ROLES } from '../models/User.js';
 
 export const createUser = async (req, res, next) => {
@@ -8,12 +9,19 @@ export const createUser = async (req, res, next) => {
       return res.status(400).json({ message: 'name, email, password and role are required' });
     }
 
-    if (typeof email !== 'string' || typeof password !== 'string') {
+    if ([name, email, password, role].some((v) => typeof v !== 'string')) {
       return res.status(400).json({ message: 'Invalid input' });
     }
 
     if (!ROLES.includes(role)) {
       return res.status(400).json({ message: `role must be one of: ${ROLES.join(', ')}` });
+    }
+
+    if (name.trim().length < 2 || name.trim().length > 80) {
+      return res.status(400).json({ message: 'Name must be 2 to 80 characters' });
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      return res.status(400).json({ message: 'Enter a valid email address' });
     }
 
     const exists = await User.findOne({ email: email.toLowerCase().trim() });

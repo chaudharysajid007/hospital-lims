@@ -113,7 +113,7 @@ export const approveReport = async (req, res, next) => {
 
 export const rejectReport = async (req, res, next) => {
   try {
-    const reason = (req.body.reason || '').trim();
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
     if (!reason) {
       return res.status(400).json({ message: 'A rejection reason is required' });
     }

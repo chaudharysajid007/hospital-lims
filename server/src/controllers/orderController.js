@@ -11,8 +11,20 @@ export const createOrder = async (req, res, next) => {
   try {
     const { patientId, testCodes, priority, referringDoctor, clinicalNotes } = req.body;
 
-    if (!patientId || !Array.isArray(testCodes) || testCodes.length === 0) {
+    if (
+      typeof patientId !== 'string' ||
+      !patientId ||
+      !Array.isArray(testCodes) ||
+      testCodes.length === 0 ||
+      testCodes.some((c) => typeof c !== 'string')
+    ) {
       return res.status(400).json({ message: 'patientId and at least one test code are required' });
+    }
+
+    for (const [label, val] of [['referringDoctor', referringDoctor], ['clinicalNotes', clinicalNotes]]) {
+      if (val !== undefined && val !== null && (typeof val !== 'string' || val.length > 500)) {
+        return res.status(400).json({ message: `${label} must be text up to 500 characters` });
+      }
     }
 
     if (priority && !PRIORITIES.includes(priority)) {
