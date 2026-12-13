@@ -112,7 +112,23 @@ export default function ResultWorkspace() {
     });
     if (!ok) return;
     run(async () => {
-      const { data: d } = await api.post(`/results/${id}/finalize`);
+      let d;
+      try {
+        ({ data: d } = await api.post(`/results/${id}/finalize`));
+      } catch (err) {
+        const info = err.response?.data;
+        if (err.response?.status === 409 && info?.code === 'PARTIAL') {
+          const names = (info.missing || []).map((m) => (typeof m === 'string' ? m : m.name)).join(', ');
+          const go = await confirm('These parameters have no value and will stay empty: ' + names + '. Finalize anyway?', {
+            title: 'Some parameters are empty',
+            okText: 'Finalize anyway',
+          });
+          if (!go) return 'Finalize cancelled';
+          ({ data: d } = await api.post(`/results/${id}/finalize`, { confirmPartial: true }));
+        } else {
+          throw err;
+        }
+      }
       return d.reportSubmitted
         ? 'Result finalized. All tests done: report sent to Super Admin.'
         : 'Result finalized. Waiting for the other tests of this order.';

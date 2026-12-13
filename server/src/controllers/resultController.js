@@ -1,9 +1,9 @@
-import { submitReport } from '../services/reportService.js';
 import Report from '../models/Report.js';
 import Result from '../models/Result.js';
 import OrderTest from '../models/OrderTest.js';
 import Order from '../models/Order.js';
 import TestCatalog from '../models/TestCatalog.js';
+import { submitReport } from '../services/reportService.js';
 
 const has = (n) => n !== undefined && n !== null;
 
@@ -24,8 +24,23 @@ const computeFlag = (value, low, high) => {
   return 'normal';
 };
 
+// Accepts a finite number, or a plain decimal string like "12.5". Nothing else.
+const parseNumber = (raw) => {
+  let n = null;
+  if (typeof raw === 'number') n = raw;
+  else if (typeof raw === 'string') {
+    const s = raw.trim();
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    n = Number(s);
+  }
+  if (n === null || !Number.isFinite(n) || n < 0 || n > 10000000) return null;
+  return n;
+};
+
+const badComment = (c) => c !== undefined && c !== null && typeof c !== 'string';
+
 const canWork = (req, ot) => {
-  const isAdmin = ['super_admin'].includes(req.user.role);
+  const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
   return isAdmin || String(ot.startedBy) === String(req.user._id);
 };
 
@@ -78,6 +93,9 @@ export const saveNumericDraft = async (req, res, next) => {
     if (!Array.isArray(values) || values.length === 0) {
       return res.status(400).json({ message: 'values must be a non-empty list' });
     }
+    if (badComment(comment)) {
+      return res.status(400).json({ message: 'comment must be text' });
+    }
 
     const catalog = await TestCatalog.findById(ot.test);
     if (!catalog || catalog.parameters.length === 0) {
@@ -91,6 +109,9 @@ export const saveNumericDraft = async (req, res, next) => {
     const numericValues = [];
 
     for (const v of values) {
+      if (!v || typeof v !== 'object' || typeof v.name !== 'string') {
+        return res.status(400).json({ message: 'Each value needs a name and a value' });
+      }
       const param = catalog.parameters.find((p) => p.name === v.name);
       if (!param) {
         return res.status(400).json({ message: `Unknown parameter: ${v.name}` });
@@ -100,9 +121,11 @@ export const saveNumericDraft = async (req, res, next) => {
       }
       seen.add(v.name);
 
-      const num = Number(v.value);
-      if (v.value === '' || v.value === null || v.value === undefined || Number.isNaN(num)) {
-        return res.status(400).json({ message: `Value for ${v.name} must be a number` });
+      const num = parseNumber(v.value);
+      if (num === null) {
+        return res
+          .status(400)
+          .json({ message: `Value for ${v.name} must be a valid positive number` });
       }
 
       const { low, high } = pickRange(param, gender);
@@ -116,7 +139,10 @@ export const saveNumericDraft = async (req, res, next) => {
       });
     }
 
-    const result = await saveOrCreate(req, ot, existing, { numericValues, comment });
+    const result = await saveOrCreate(req, ot, existing, {
+      numericValues,
+      comment: typeof comment === 'string' ? comment.trim() : undefined,
+    });
     res.json({ result });
   } catch (err) {
     next(err);
@@ -151,6 +177,22 @@ export const finalizeResult = async (req, res, next) => {
       return res.status(400).json({ message: 'Cannot finalize an empty result' });
     }
 
+    if (ot.testSnapshot.templateType === 'numeric') {
+      const catalog = await TestCatalog.findById(ot.test);
+      const done = new Set((result.numericValues || []).map((n) => n.name));
+      const missing = (catalog?.parameters || [])
+        .map((p) => p.name)
+        .filter((name) => !done.has(name));
+
+      if (missing.length > 0 && req.body?.confirmPartial !== true) {
+        return res.status(409).json({
+          code: 'PARTIAL',
+          missing,
+          message: `${missing.length} parameter(s) are not filled in: ${missing.join(', ')}`,
+        });
+      }
+    }
+
     const now = new Date();
     result.status = 'final';
     result.finalizedBy = req.user._id;
@@ -177,7 +219,7 @@ export const finalizeResult = async (req, res, next) => {
 
 export const reopenResult = async (req, res, next) => {
   try {
-    const reason = (req.body.reason || '').trim();
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
     if (!reason) {
       return res.status(400).json({ message: 'A reason is required to reopen a result' });
     }
@@ -241,9 +283,15 @@ export const saveCultureDraft = async (req, res, next) => {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
-    const organism = (req.body.organism || '').trim();
-    const comment = req.body.comment;
-    const antibiotics = req.body.antibiotics || [];
+    const { comment } = req.body;
+    if (typeof req.body.organism !== 'string') {
+      return res.status(400).json({ message: 'organism must be text' });
+    }
+    if (badComment(comment)) {
+      return res.status(400).json({ message: 'comment must be text' });
+    }
+    const organism = req.body.organism.trim();
+    const antibiotics = req.body.antibiotics ?? [];
 
     if (!organism) {
       return res.status(400).json({ message: 'organism is required (use "No growth" if nothing grew)' });
@@ -258,7 +306,10 @@ export const saveCultureDraft = async (req, res, next) => {
     const seen = new Set();
     const cleaned = [];
     for (const a of antibiotics) {
-      const name = String(a.name || '').trim();
+      if (!a || typeof a !== 'object') {
+        return res.status(400).json({ message: 'Each antibiotic needs a name and S, I or R' });
+      }
+      const name = typeof a.name === 'string' ? a.name.trim() : '';
       if (!name) {
         return res.status(400).json({ message: 'Every antibiotic needs a name' });
       }
@@ -275,7 +326,7 @@ export const saveCultureDraft = async (req, res, next) => {
 
     const result = await saveOrCreate(req, ot, existing, {
       culture: { organism, antibiotics: cleaned },
-      comment,
+      comment: typeof comment === 'string' ? comment.trim() : undefined,
     });
     res.json({ result });
   } catch (err) {
@@ -305,8 +356,12 @@ export const saveDescriptiveDraft = async (req, res, next) => {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
+    if (badComment(req.body.comment)) {
+      return res.status(400).json({ message: 'comment must be text' });
+    }
+
     const catalog = await TestCatalog.findById(ot.test);
-    const value = String(req.body.value || '').trim();
+    const value = typeof req.body.value === 'string' ? req.body.value.trim() : '';
 
     if (!value) {
       return res.status(400).json({ message: 'value is required' });
@@ -319,7 +374,7 @@ export const saveDescriptiveDraft = async (req, res, next) => {
 
     const result = await saveOrCreate(req, ot, existing, {
       descriptiveValue: value,
-      comment: req.body.comment,
+      comment: typeof req.body.comment === 'string' ? req.body.comment.trim() : undefined,
     });
     res.json({ result });
   } catch (err) {
