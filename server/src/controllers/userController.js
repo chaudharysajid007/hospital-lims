@@ -55,7 +55,7 @@ export const createUser = async (req, res, next) => {
 
 export const listUsers = async (req, res, next) => {
   try {
-    const [users, owner] = await Promise.all([User.find().sort({ createdAt: -1 }), findOwner()]);
+    const [users, owner] = await Promise.all([User.find({ deletedAt: { $exists: false } }).sort({ createdAt: -1 }), findOwner()]);
     res.json({
       users: users.map((u) => ({ ...u.toObject(), isOwner: !!owner && same(owner._id, u._id) })),
     });
@@ -140,6 +140,57 @@ export const changePassword = async (req, res, next) => {
     await user.save();
 
     res.json({ message: 'Password changed' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Owner only. The user disappears from the Users list and can never log in again,
+// but the row stays in the database, so old reports and history still show the name.
+export const removeUser = async (req, res, next) => {
+  try {
+    const owner = await findOwner();
+    if (!owner || !same(owner._id, req.user._id)) {
+      return res.status(403).json({ message: 'Only the owner can remove users' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user || user.deletedAt) return res.status(404).json({ message: 'User not found' });
+
+    if (same(user._id, req.user._id)) {
+      return res.status(403).json({ message: 'You cannot remove your own account' });
+    }
+
+    const now = new Date();
+    // Atomic: only the first request removes it. The email is changed so it can be used again.
+    const removed = await User.findOneAndUpdate(
+      { _id: user._id, deletedAt: { $exists: false } },
+      {
+        $set: {
+          isActive: false,
+          deletedAt: now,
+          deletedEmail: user.email,
+          email: `removed-${user._id}@removed.invalid`,
+          passwordChangedAt: now,
+        },
+      },
+      { new: true }
+    );
+    if (!removed) return res.status(409).json({ message: 'This user was just removed' });
+
+    // Open tests of a removed technician go back to the queue
+    const r = await OrderTest.updateMany(
+      { status: 'in_progress', startedBy: user._id },
+      {
+        $set: { status: 'received' },
+        $unset: { startedBy: 1, startedAt: 1 },
+        $push: {
+          workHistory: { action: 'released', from: user._id, by: req.user._id, at: now, reason: 'Technician removed' },
+        },
+      }
+    );
+
+    res.json({ removed: true, released: r.modifiedCount });
   } catch (err) {
     next(err);
   }

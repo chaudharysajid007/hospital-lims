@@ -4,6 +4,7 @@ import {
   listUsers,
   setUserActive,
   changePassword,
+  removeUser,
 } from '../controllers/userController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -15,5 +16,6 @@ router.post('/', createUser);
 router.get('/', listUsers);
 router.patch('/:id/active', setUserActive);
 router.post('/:id/password', changePassword);
+router.delete('/:id', removeUser);
 
 export default router;

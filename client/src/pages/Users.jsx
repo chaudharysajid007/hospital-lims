@@ -73,6 +73,24 @@ export default function Users() {
     }
   };
 
+  const remove = async (u) => {
+    const ok = await confirm(
+      `Delete ${u.name} (${u.email})? They disappear from this list and can never log in again. Their old work and history stay and still show their name. The email can be used again.`,
+      { title: 'Delete user', okText: 'Delete', danger: true }
+    );
+    if (!ok) return;
+    setError('');
+    setMessage('');
+    try {
+      const { data } = await api.delete(`/users/${u._id}`);
+      const moved = data.released ? `. ${data.released} open test(s) went back to the queue` : '';
+      setMessage(`${u.name} deleted${moved}`);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not delete user');
+    }
+  };
+
   const changePw = async (u) => {
     const pw = await prompt(`Type a new password for ${u.name} (min 8 characters).`, {
       title: 'Change password',
@@ -209,6 +227,11 @@ export default function Users() {
                   >
                     {u.isActive ? 'Block' : 'Unblock'}
                   </button>
+                  {amOwner && (
+                    <button onClick={() => remove(u)} style={{ background: '#ef4444', borderColor: '#ef4444', color: '#fff' }}>
+                      Delete
+                    </button>
+                  )}
                 </>
               )}
             </span>

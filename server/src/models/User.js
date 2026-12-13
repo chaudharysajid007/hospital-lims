@@ -17,6 +17,8 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ROLES, required: true },
     isActive: { type: Boolean, default: true },
     passwordChangedAt: { type: Date },
+    deletedAt: { type: Date },
+    deletedEmail: { type: String },
   },
   { timestamps: true }
 );
