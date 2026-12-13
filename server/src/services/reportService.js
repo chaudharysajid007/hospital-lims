@@ -25,9 +25,45 @@ export const submitReport = async (orderMongoId, userId) => {
   if (report && report.status !== 'rejected') {
     return { error: `A report already exists (status: ${report.status})`, status: 409 };
   }
-  if (!report) report = new Report({ order: order._id });
 
-  const version = report.versions.length + 1;
+  if (report) {
+    // Resubmit after a reject or an amend. Several tests can finish at the same
+    // moment, so only one request may add the next version.
+    const version = report.versions.length + 1;
+    const { fileName, buffer } = await generateReportPdf({
+      reportId: report.reportId,
+      version,
+      patient: order.patient,
+      order,
+      results,
+    });
+
+    // Atomic: succeeds only if the report is still rejected and nobody added this version yet
+    const updated = await Report.findOneAndUpdate(
+      { _id: report._id, status: 'rejected', versions: { $size: version - 1 } },
+      {
+        $set: { status: 'under_validation' },
+        $push: {
+          versions: {
+            version,
+            pdfPath: fileName,
+            pdfData: buffer,
+            createdBy: userId,
+            createdAt: new Date(),
+            resultIds: results.map((r) => r._id),
+          },
+        },
+      },
+      { new: true }
+    );
+    if (!updated) {
+      return { error: 'The report was just submitted by someone else', status: 409 };
+    }
+    return { report: updated };
+  }
+
+  report = new Report({ order: order._id });
+  const version = 1;
 
   // The report ID is printed inside the PDF, so if another report took the same
   // ID at the same moment we must pick a new ID and build the PDF again.
@@ -56,6 +92,10 @@ export const submitReport = async (orderMongoId, userId) => {
       await report.save();
       return { report };
     } catch (err) {
+      // Another test of this order created the report at the same moment
+      if (err.code === 11000 && err.keyPattern?.order) {
+        return { error: 'The report was just submitted by someone else', status: 409 };
+      }
       const canRetry = report.isNew && isDuplicateOn(err, 'reportId') && i < tries - 1;
       if (!canRetry) throw err;
       report.versions.pop();

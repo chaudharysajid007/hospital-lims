@@ -3,63 +3,19 @@ import Report, { REPORT_STATUSES } from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
-import { generateReportPdf, REPORTS_DIR } from '../services/pdfService.js';
+import { REPORTS_DIR } from '../services/pdfService.js';
+import { submitReport } from '../services/reportService.js';
 
 export const createReport = async (req, res, next) => {
   try {
-    const order = await Order.findOne({ orderId: req.params.orderId }).populate('patient');
+    const order = await Order.findOne({ orderId: req.params.orderId });
     if (!order) return res.status(404).json({ message: 'Order not found' });
 
-    const tests = await OrderTest.find({ order: order._id });
-    const notDone = tests.filter((t) => t.status !== 'completed');
-    if (tests.length === 0 || notDone.length > 0) {
-      const names = notDone.map((t) => `${t.testSnapshot.name} (${t.status})`).join(', ');
-      return res.status(409).json({
-        message: `All tests must be completed first. Not ready: ${names || 'no tests'}`,
-      });
-    }
+    // Same safe path as the automatic submit after the last finalize
+    const outcome = await submitReport(order._id, req.user._id);
+    if (outcome.error) return res.status(outcome.status).json({ message: outcome.error });
 
-    const results = await Result.find({ order: order._id, status: 'final' }).sort({ createdAt: 1 });
-    if (results.length !== tests.length) {
-      return res.status(409).json({ message: 'Some tests have no finalized result' });
-    }
-
-    let report = await Report.findOne({ order: order._id });
-
-    if (report && report.status !== 'rejected') {
-      return res.status(409).json({
-        message: `A report already exists (status: ${report.status})`,
-      });
-    }
-
-    if (!report) {
-      report = new Report({ order: order._id });
-    }
-
-    const version = report.versions.length + 1;
-    if (!report.reportId) {
-      await report.validate();
-    }
-
-    const { fileName, buffer } = await generateReportPdf({
-      reportId: report.reportId,
-      version,
-      patient: order.patient,
-      order,
-      results,
-    });
-
-    report.versions.push({
-      version,
-      pdfPath: fileName,
-      pdfData: buffer,
-      createdBy: req.user._id,
-      resultIds: results.map((r) => r._id),
-    });
-    report.status = 'under_validation';
-    await report.save();
-
-    res.status(201).json({ report });
+    res.status(201).json({ report: outcome.report });
   } catch (err) {
     next(err);
   }
