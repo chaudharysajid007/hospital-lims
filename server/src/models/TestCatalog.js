@@ -45,6 +45,8 @@ const testCatalogSchema = new mongoose.Schema(
     parameters: { type: [parameterSchema], default: [] },
         allowedValues: { type: [String], default: [] },
     fields: { type: [fieldSchema], default: undefined }, // mixed tests only
+    // Yes/no tests: answers that are normal. Not set = Negative, Non-reactive, Not seen and the like
+    normalValues: { type: [String], default: undefined },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

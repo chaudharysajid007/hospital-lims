@@ -89,6 +89,7 @@ const resultSchema = new mongoose.Schema(
     },
 
     descriptiveValue: { type: String, trim: true },
+    descriptiveFlag: { type: String, enum: ['normal', 'abnormal', 'none'] },
     comment: { type: String, trim: true },
 
     enteredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

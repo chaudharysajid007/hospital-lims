@@ -2,6 +2,7 @@ import OrderTest from '../models/OrderTest.js';
 import TestCatalog from '../models/TestCatalog.js';
 import Result from '../models/Result.js';
 import User from '../models/User.js';
+import { normalValuesOf } from '../utils/descriptive.js';
 
 export const getQueue = async (req, res, next) => {
   try {
@@ -139,6 +140,7 @@ export const getWorkItem = async (req, res, next) => {
       parameters: catalog?.parameters || [],
       allowedValues: catalog?.allowedValues || [],
       fields: catalog?.fields || [],
+      normalValues: normalValuesOf(catalog),
       result,
     });
   } catch (err) {

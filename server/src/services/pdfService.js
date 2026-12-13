@@ -121,6 +121,7 @@ export const buildSnapshot = ({ reportId, version, createdAt, patient, order, re
       };
     } else if (r.descriptiveValue) {
       test.descriptive = r.descriptiveValue;
+      if (r.descriptiveFlag === 'abnormal') test.descriptiveAbnormal = true;
     }
     if (r.comment) test.comment = r.comment;
     return test;
@@ -369,10 +370,19 @@ export const renderReportPdf = (snap, { approvedAt } = {}) =>
           });
         }
       } else if (t.descriptive) {
-        doc.font('Helvetica').fontSize(10);
-        if (doc.y + doc.heightOfString(`Result: ${t.descriptive}`, { width: W - 16 }) > BOTTOM) newPage();
-        doc.fillColor(C.text).font('Helvetica-Bold').text('Result: ', L + 8, doc.y, { continued: true, width: W - 16 })
-          .font('Helvetica').text(t.descriptive);
+        doc.font('Helvetica-Bold').fontSize(10);
+        const h = doc.heightOfString(`Result: ${t.descriptive}`, { width: W - 16 });
+        if (doc.y + h + 6 > BOTTOM) newPage();
+        if (t.descriptiveAbnormal) {
+          // Not a normal answer (like Reactive or Positive): red, on a light red band
+          doc.rect(L, doc.y - 3, W, h + 6).fill(C.highBg);
+          doc.fillColor(C.text).font('Helvetica-Bold').text('Result: ', L + 8, doc.y, { continued: true, width: W - 16 })
+            .fillColor(C.high).text(t.descriptive);
+          doc.y += 3;
+        } else {
+          doc.fillColor(C.text).font('Helvetica-Bold').text('Result: ', L + 8, doc.y, { continued: true, width: W - 16 })
+            .font('Helvetica').text(t.descriptive);
+        }
       }
 
       if (t.comment) {

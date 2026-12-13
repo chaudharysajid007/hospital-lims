@@ -6,6 +6,7 @@ import TestCatalog from '../models/TestCatalog.js';
 import { submitReport } from '../services/reportService.js';
 import { releaseIfBlocked } from '../utils/handBack.js';
 import { criticalLimits, criticalOf } from '../utils/critical.js';
+import { descriptiveFlagOf } from '../utils/descriptive.js';
 
 const has = (n) => n !== undefined && n !== null;
 
@@ -238,6 +239,12 @@ export const finalizeResult = async (req, res, next) => {
       return res.status(400).json({ message: 'Cannot finalize an empty result' });
     }
 
+    // A yes/no draft saved before flags existed gets its flag now
+    const extra = {};
+    if (result.descriptiveValue && !result.descriptiveFlag) {
+      extra.descriptiveFlag = descriptiveFlagOf(await TestCatalog.findById(ot.test), result.descriptiveValue);
+    }
+
     let partial = null;
     const type = ot.testSnapshot.templateType;
     if (type === 'numeric' || type === 'mixed') {
@@ -287,7 +294,7 @@ export const finalizeResult = async (req, res, next) => {
     const finalized = await Result.findOneAndUpdate(
       { _id: result._id, status: { $ne: 'final' }, __v: result.__v },
       {
-        $set: { status: 'final', finalizedBy: req.user._id, finalizedAt: now, ...partial },
+        $set: { status: 'final', finalizedBy: req.user._id, finalizedAt: now, ...extra, ...partial },
         ...(partial ? {} : { $unset: { notDone: 1 } }),
         $push: { history: { action: 'finalized', by: req.user._id, at: now } },
         $inc: { __v: 1 },
@@ -482,6 +489,7 @@ export const saveDescriptiveDraft = async (req, res, next) => {
 
     const result = await saveOrCreate(req, ot, existing, {
       descriptiveValue: value,
+      descriptiveFlag: descriptiveFlagOf(catalog, value),
       comment: typeof req.body.comment === 'string' ? req.body.comment.trim() : undefined,
     });
     res.json({ result });

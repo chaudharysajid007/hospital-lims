@@ -124,6 +124,13 @@ export default function ResultWorkspace() {
   const crits = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.critical]));
   const anyCritical = Object.values(crits).some((c) => c === 'low' || c === 'high');
   const notDone = new Set(locked ? (result?.notDone || []).map((n) => n.name) : []);
+  // Yes/no tests: an answer outside the normal list (like Reactive) shows in red.
+  // A final result keeps the flag it was saved with.
+  const normalAnswers = data.normalValues || [];
+  const descAbnormal =
+    locked && result?.descriptiveFlag
+      ? result.descriptiveFlag === 'abnormal'
+      : Boolean(descValue) && normalAnswers.length > 0 && !normalAnswers.includes(descValue);
 
   // The version of the result this page loaded. The server refuses a save if someone changed it since.
   const version = result ? result.__v : null;
@@ -522,13 +529,18 @@ export default function ResultWorkspace() {
               disabled={locked}
               value={descValue}
               onChange={(e) => setDescValue(e.target.value)}
-              style={{ width: '100%' }}
+              style={{ width: '100%', borderColor: descAbnormal ? '#ef4444' : undefined }}
             >
               <option value="">Select a result</option>
               {data.allowedValues.map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
             </select>
+            {descAbnormal && (
+              <div style={{ color: '#ef4444', fontWeight: 600, fontSize: 13, marginTop: 6 }}>
+                ABNORMAL. This prints in red on the report.
+              </div>
+            )}
           </div>
           {commentBox}
           {actions(saveDescriptive, !descValue)}
