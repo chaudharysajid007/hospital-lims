@@ -10,6 +10,7 @@ const fmt = (d) =>
 const has = (n) => n !== undefined && n !== null;
 
 const rangeText = (v) => {
+  if (v.refNote && !has(v.refLow) && !has(v.refHigh)) return v.refNote;
   if (has(v.refLow) && has(v.refHigh)) return `${v.refLow} - ${v.refHigh}`;
   if (has(v.refLow)) return `>= ${v.refLow}`;
   if (has(v.refHigh)) return `<= ${v.refHigh}`;

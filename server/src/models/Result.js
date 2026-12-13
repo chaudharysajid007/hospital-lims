@@ -11,6 +11,7 @@ const numericValueSchema = new mongoose.Schema(
     value: { type: Number, required: true },
     refLow: { type: Number },
     refHigh: { type: Number },
+    refNote: { type: String },
     flag: { type: String, enum: FLAGS, default: 'none' },
   },
   { _id: false }

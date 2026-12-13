@@ -129,6 +129,8 @@ export const saveNumericDraft = async (req, res, next) => {
       }
 
       const { low, high } = pickRange(param, gender);
+      const sexSpecific = has(param.refLowMale) || has(param.refHighMale) || has(param.refLowFemale) || has(param.refHighFemale);
+      const refNote = sexSpecific && gender !== 'male' && gender !== 'female' && !has(low) && !has(high) ? 'Depends on sex' : undefined;
       numericValues.push({
         name: param.name,
         unit: param.unit,
@@ -136,6 +138,7 @@ export const saveNumericDraft = async (req, res, next) => {
         refLow: low,
         refHigh: high,
         flag: computeFlag(num, low, high),
+        refNote,
       });
     }
 
