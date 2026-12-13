@@ -13,6 +13,7 @@ const STYLES = {
   urgent: { color: '#ef4444', label: 'URGENT' },
   blocked: { color: '#ef4444', label: 'blocked' },
   owner: { color: '#8b5cf6', label: 'owner' },
+  sent_back: { color: '#ef4444', label: 'sent back' },
 };
 
 export default function StatusBadge({ status }) {

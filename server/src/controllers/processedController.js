@@ -22,9 +22,13 @@ export const getProcessed = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid date' });
     }
 
+    // Every test finalized on this day, even if its report was later sent back
+    const inDay = { $gte: start, $lt: end };
     const rows = await Result.find({
-      status: 'final',
-      finalizedAt: { $gte: start, $lt: end },
+      $or: [
+        { history: { $elemMatch: { action: 'finalized', at: inDay } } },
+        { status: 'final', finalizedAt: inDay },
+      ],
     })
       .populate({
         path: 'order',
@@ -34,8 +38,17 @@ export const getProcessed = async (req, res, next) => {
       .populate('orderTest', 'status testSnapshot')
       .populate('enteredBy', 'name')
       .populate('finalizedBy', 'name')
-      .sort({ finalizedAt: -1 })
+      .populate('history.by', 'name')
       .lean();
+
+    for (const r of rows) {
+      // The last time it was finalized on this day, and whether it was sent back after that
+      const h = r.history || [];
+      const i = h.findLastIndex((e) => e.action === 'finalized' && e.at >= start && e.at < end);
+      r.dayFinal = i >= 0 ? h[i] : { at: r.finalizedAt, by: r.finalizedBy };
+      r.sentBack = i >= 0 && h.slice(i + 1).some((e) => e.action === 'reopened');
+    }
+    rows.sort((a, b) => b.dayFinal.at - a.dayFinal.at);
 
     const dept = req.query.department;
     const q = (req.query.q || '').trim();
@@ -63,9 +76,10 @@ export const getProcessed = async (req, res, next) => {
       specimenType: r.orderTest.testSnapshot.specimenType,
       department: r.orderTest.testSnapshot.department,
       enteredBy: r.enteredBy?.name,
-      finalizedBy: r.finalizedBy?.name,
-      finalizedAt: r.finalizedAt,
+      finalizedBy: r.dayFinal.by?.name,
+      finalizedAt: r.dayFinal.at,
       status: r.orderTest.status,
+      sentBack: r.sentBack,
     }));
 
     res.json({ date, count: processed.length, processed });

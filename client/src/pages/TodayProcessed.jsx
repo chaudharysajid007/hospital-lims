@@ -91,7 +91,7 @@ export default function TodayProcessed() {
                 Entered by {r.enteredBy} · finalized by {r.finalizedBy} at {fmtTime(r.finalizedAt)}
               </div>
             </div>
-            <StatusBadge status={r.status} />
+            <StatusBadge status={r.sentBack ? 'sent_back' : r.status} />
           </div>
         ))}
       </div>
