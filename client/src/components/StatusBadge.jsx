@@ -1,6 +1,7 @@
 const STYLES = {
   ordered: { color: '#f59e0b', label: 'waiting for receiving' },
   received: { color: '#3b82f6', label: 'received' },
+  partially_received: { color: '#3b82f6', label: 'partly received' },
   rejected: { color: '#ef4444', label: 'rejected' },
   partially_rejected: { color: '#ef4444', label: 'sample rejected' },
   in_progress: { color: '#f59e0b', label: 'in progress' },

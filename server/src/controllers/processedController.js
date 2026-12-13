@@ -17,7 +17,8 @@ export const getProcessed = async (req, res, next) => {
     const start = new Date(`${date}T00:00:00.000+05:00`);
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
-    if (Number.isNaN(start.getTime())) {
+    const check = new Date(`${date}T00:00:00.000Z`);
+    if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== date) {
       return res.status(400).json({ message: 'Invalid date' });
     }
 

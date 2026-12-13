@@ -85,6 +85,7 @@ export const listWorkspace = async (req, res, next) => {
     const filter = { status: { $in: GROUPS[group] } };
     if (req.query.department) filter['testSnapshot.department'] = req.query.department;
 
+    const q = (req.query.q || '').trim();
     let rows = await OrderTest.find(filter)
       .populate({
         path: 'order',
@@ -93,10 +94,10 @@ export const listWorkspace = async (req, res, next) => {
       })
       .populate('startedBy', 'name')
       .sort({ updatedAt: -1 })
-      .limit(200)
+      .limit(q ? 5000 : 200)
       .lean();
 
-    const q = (req.query.q || '').trim();
+    // search text
     if (q) {
       const p = new RegExp(escapeRegex(q), 'i');
       rows = rows.filter(
