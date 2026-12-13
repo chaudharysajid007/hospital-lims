@@ -3,6 +3,8 @@ import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
 
+const MAX_REASON = 500;
+
 // Super Admin corrects an already APPROVED report: the report goes back to
 // "rejected", every test returns to the technician, and the old versions stay.
 export const amendReport = async (req, res, next) => {
@@ -10,6 +12,9 @@ export const amendReport = async (req, res, next) => {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
     if (!reason) {
       return res.status(400).json({ message: 'A reason is required to amend an approved report' });
+    }
+    if (reason.length > MAX_REASON) {
+      return res.status(400).json({ message: `Keep the reason to ${MAX_REASON} characters or fewer` });
     }
 
     const order = await Order.findOne({ orderId: String(req.params.orderId) });
@@ -34,10 +39,10 @@ export const amendReport = async (req, res, next) => {
         $unset: { approvedBy: '', approvedAt: '' },
         $push: {
           decisions: {
-            action: 'rejected',
+            action: 'amended',
             by: req.user._id,
             at: now,
-            reason: `Amended after approval: ${reason}`,
+            reason,
             version: report.versions.length,
           },
         },

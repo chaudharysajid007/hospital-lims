@@ -5,6 +5,24 @@ import Result from '../models/Result.js';
 import { generateReportPdf } from './pdfService.js';
 import { isDuplicateOn } from '../utils/createWithRetry.js';
 
+// If the report was amended after approval, the new version replaces the approved one
+// and its PDF must say so. Older amendments were saved as 'rejected' with this prefix.
+const OLD_PREFIX = 'Amended after approval: ';
+const findAmendment = (decisions) => {
+  const lastApproved = decisions.map((d) => d.action).lastIndexOf('approved');
+  if (lastApproved === -1) return null;
+  const amend = decisions
+    .slice(lastApproved + 1)
+    .find((d) => d.action === 'amended' || (d.reason || '').startsWith(OLD_PREFIX));
+  if (!amend) return null;
+  return {
+    replaces: decisions[lastApproved].version,
+    approvedAt: decisions[lastApproved].at,
+    amendedAt: amend.at,
+    reason: (amend.reason || '').replace(OLD_PREFIX, ''),
+  };
+};
+
 export const submitReport = async (orderMongoId, userId) => {
   const order = await Order.findById(orderMongoId).populate('patient');
   if (!order) return { error: 'Order not found', status: 404 };
@@ -36,6 +54,7 @@ export const submitReport = async (orderMongoId, userId) => {
       patient: order.patient,
       order,
       results,
+      amendment: findAmendment(report.decisions),
     });
 
     // Atomic: succeeds only if the report is still rejected and nobody added this version yet

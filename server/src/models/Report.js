@@ -17,7 +17,7 @@ const versionSchema = new mongoose.Schema(
 
 const decisionSchema = new mongoose.Schema(
   {
-    action: { type: String, enum: ['approved', 'rejected'], required: true },
+    action: { type: String, enum: ['approved', 'rejected', 'amended'], required: true },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     at: { type: Date, default: Date.now },
     reason: { type: String, trim: true },

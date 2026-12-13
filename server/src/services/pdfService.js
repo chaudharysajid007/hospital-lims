@@ -25,7 +25,7 @@ const flagOf = (v) => {
   return 'none';
 };
 
-export const generateReportPdf = ({ reportId, version, patient, order, results }) =>
+export const generateReportPdf = ({ reportId, version, patient, order, results, amendment }) =>
   new Promise((resolve, reject) => {
     const fileName = `${reportId}-v${version}.pdf`;
     const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true });
@@ -71,7 +71,30 @@ export const generateReportPdf = ({ reportId, version, patient, order, results }
         y += 16;
       }
       doc.moveTo(left, y + 4).lineTo(left + width, y + 4).stroke();
-      doc.y = y + 18;
+      y += 12;
+
+      if (amendment) {
+        doc.font('Helvetica-Bold').fontSize(11).fillColor('#b91c1c');
+        doc.text(
+          `AMENDED REPORT: replaces version ${amendment.replaces} approved on ${fmt(amendment.approvedAt)}`,
+          left, y, { width, lineBreak: false }
+        );
+        y += 15;
+        doc.font('Helvetica').fontSize(10);
+        const reason = `Amended on ${fmt(amendment.amendedAt)}. Reason: ${amendment.reason}`;
+        if (doc.bufferedPageRange().count === 1) {
+          // Page 1: full reason. Later pages: one line.
+          doc.text(reason, left, y, { width });
+          y = doc.y + 2;
+        } else {
+          doc.text(fit(reason, width), left, y, { width, lineBreak: false });
+          y += 14;
+        }
+        doc.fillColor('black');
+        doc.moveTo(left, y + 2).lineTo(left + width, y + 2).stroke();
+        y += 8;
+      }
+      doc.y = y + 6;
     };
 
     const newPage = () => {

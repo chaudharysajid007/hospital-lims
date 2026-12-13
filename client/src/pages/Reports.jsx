@@ -157,7 +157,9 @@ export default function Reports() {
     ? 'Rejected, needs correction'
     : 'Approved reports (ready for patient)';
 
-  const lastReject = report?.decisions?.filter((d) => d.action === 'rejected').slice(-1)[0];
+  const lastReject = report?.decisions
+    ?.filter((d) => d.action === 'rejected' || d.action === 'amended')
+    .slice(-1)[0];
 
   return (
     <div>
@@ -256,7 +258,9 @@ export default function Reports() {
 
           {report.status === 'rejected' && lastReject && (
             <div style={{ marginBottom: 10 }}>
-              <p style={{ color: '#ef4444', margin: '0 0 4px' }}>Rejected: {lastReject.reason}</p>
+              <p style={{ color: '#ef4444', margin: '0 0 4px' }}>
+                {lastReject.action === 'amended' ? 'Amended' : 'Rejected'}: {lastReject.reason}
+              </p>
               {isTech && (
                 <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
                   The tests are back in your Work Queue. Correct and finalize them, and the report
