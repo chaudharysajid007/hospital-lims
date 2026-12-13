@@ -25,7 +25,7 @@ const pickRange = (p, gender) => {
 
 const rangeText = ([lo, hi, bySex]) => {
   let t = '-';
-  if (lo != null && hi != null) t = `${lo} - ${hi}`;
+  if (lo != null && hi != null) t = lo < 0 ? `${lo} to ${hi}` : `${lo} - ${hi}`;
   else if (lo != null) t = `>= ${lo}`;
   else if (hi != null) t = `<= ${hi}`;
   if (!bySex) return t;

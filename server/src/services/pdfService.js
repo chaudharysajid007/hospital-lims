@@ -10,7 +10,9 @@ const fmt = (d) =>
 const has = (n) => n !== undefined && n !== null;
 
 const plainRange = (v) => {
-  if (has(v.refLow) && has(v.refHigh)) return `${v.refLow} - ${v.refHigh}`;
+  if (has(v.refLow) && has(v.refHigh)) {
+    return v.refLow < 0 ? `${v.refLow} to ${v.refHigh}` : `${v.refLow} - ${v.refHigh}`;
+  }
   if (has(v.refLow)) return `>= ${v.refLow}`;
   if (has(v.refHigh)) return `<= ${v.refHigh}`;
   return '-';

@@ -43,18 +43,26 @@ const otherSexRange = (p, value) => {
   };
 };
 
-// Accepts a finite number, or a plain decimal string like "12.5". Nothing else.
+// Accepts a finite number, or a plain decimal string like "12.5", ".5", "5." or "-6".
+// Nothing else: no spaces inside, no "+", no exponents, no hex, no Infinity.
+const NUMBER_RE = /^-?(\d+(\.\d*)?|\.\d+)$/;
 const parseNumber = (raw) => {
   let n = null;
   if (typeof raw === 'number') n = raw;
   else if (typeof raw === 'string') {
     const s = raw.trim();
-    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    if (!NUMBER_RE.test(s)) return null;
     n = Number(s);
   }
-  if (n === null || !Number.isFinite(n) || n < 0 || n > 10000000) return null;
-  return n;
+  if (n === null || !Number.isFinite(n) || Math.abs(n) > 10000000) return null;
+  return n === 0 ? 0 : n; // turns -0 into 0
 };
+
+// A value may be negative only if the parameter's normal range goes below zero (e.g. base excess)
+const canBeNegative = (p) =>
+  [p.refLow, p.refHigh, p.refLowMale, p.refHighMale, p.refLowFemale, p.refHighFemale].some(
+    (x) => has(x) && x < 0
+  );
 
 const badComment = (c) => c !== undefined && c !== null && typeof c !== 'string';
 
@@ -144,7 +152,10 @@ export const saveNumericDraft = async (req, res, next) => {
       if (num === null) {
         return res
           .status(400)
-          .json({ message: `Value for ${v.name} must be a valid positive number` });
+          .json({ message: `Value for ${v.name} must be a number, like 12.5 or 0.5` });
+      }
+      if (num < 0 && !canBeNegative(param)) {
+        return res.status(400).json({ message: `Value for ${v.name} cannot be negative` });
       }
 
       let { low, high } = pickRange(param, gender);
