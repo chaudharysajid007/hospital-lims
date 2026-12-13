@@ -214,12 +214,12 @@ export const finalizeResult = async (req, res, next) => {
       return res.status(400).json({ message: 'Cannot finalize an empty result' });
     }
 
+    let partial = null;
     if (ot.testSnapshot.templateType === 'numeric') {
       const catalog = await TestCatalog.findById(ot.test);
+      const params = catalog?.parameters || [];
       const done = new Set((result.numericValues || []).map((n) => n.name));
-      const missing = (catalog?.parameters || [])
-        .map((p) => p.name)
-        .filter((name) => !done.has(name));
+      const missing = params.map((p) => p.name).filter((name) => !done.has(name));
 
       if (missing.length > 0 && req.body?.confirmPartial !== true) {
         return res.status(409).json({
@@ -228,6 +228,16 @@ export const finalizeResult = async (req, res, next) => {
           message: `${missing.length} parameter(s) are not filled in: ${missing.join(', ')}`,
         });
       }
+      if (missing.length > 0) {
+        // Keep catalog order, and remember where each skipped parameter goes
+        const idx = new Map(params.map((p, i) => [p.name, i]));
+        const at = (name) => idx.get(name) ?? params.length;
+        const values = result.toObject().numericValues.sort((a, b) => at(a.name) - at(b.name));
+        const notDone = params
+          .map((p, i) => ({ name: p.name, unit: p.unit, pos: values.filter((v) => at(v.name) < i).length }))
+          .filter((p) => !done.has(p.name));
+        partial = { numericValues: values, notDone };
+      }
     }
 
     const now = new Date();
@@ -235,7 +245,8 @@ export const finalizeResult = async (req, res, next) => {
     const finalized = await Result.findOneAndUpdate(
       { _id: result._id, status: { $ne: 'final' } },
       {
-        $set: { status: 'final', finalizedBy: req.user._id, finalizedAt: now },
+        $set: { status: 'final', finalizedBy: req.user._id, finalizedAt: now, ...partial },
+        ...(partial ? {} : { $unset: { notDone: 1 } }),
         $push: { history: { action: 'finalized', by: req.user._id, at: now } },
       },
       { new: true }

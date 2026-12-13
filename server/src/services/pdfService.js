@@ -133,12 +133,24 @@ export const generateReportPdf = ({ reportId, version, patient, order, results, 
           doc.y = y + 16;
         };
         heading();
-        for (const v of r.numericValues) {
+        // Put parameters that were not done back in their catalog place
+        const skipped = (r.notDone || []).map((n) => ({ name: n.name, unit: n.unit, pos: n.pos, notDone: true }));
+        const rows = [];
+        r.numericValues.forEach((v, k) => rows.push(...skipped.filter((n) => n.pos === k), v));
+        rows.push(...skipped.filter((n) => n.pos >= r.numericValues.length));
+        for (const v of rows) {
           if (doc.y + 20 > bottomLimit) {
             newPage();
             heading();
           }
           const y = doc.y;
+          if (v.notDone) {
+            doc.font('Helvetica').text(fit(v.name, 190), cols[0], y, { width: 195, lineBreak: false });
+            doc.text('Not done', cols[1], y, { lineBreak: false });
+            doc.text(v.unit || '', cols[2], y, { width: 55, lineBreak: false });
+            doc.y = y + 16;
+            continue;
+          }
           const flag = flagOf(v);
           const abnormal = flag === 'low' || flag === 'high';
           doc.font('Helvetica').text(fit(v.name, 190), cols[0], y, { width: 195, lineBreak: false });

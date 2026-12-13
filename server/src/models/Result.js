@@ -54,6 +54,11 @@ const resultSchema = new mongoose.Schema(
     status: { type: String, enum: RESULT_STATUSES, default: 'draft', index: true },
 
     numericValues: { type: [numericValueSchema], default: undefined },
+    // Parameters left empty on a confirmed partial finalize. pos = how many entered values come before it
+    notDone: {
+      type: [new mongoose.Schema({ name: String, unit: String, pos: Number }, { _id: false })],
+      default: undefined,
+    },
 
     culture: {
       organism: { type: String, trim: true },

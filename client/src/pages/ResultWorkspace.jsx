@@ -78,6 +78,7 @@ export default function ResultWorkspace() {
   const canReopen = ['super_admin', 'technician'].includes(user.role);
   const locked = result?.status === 'final' || test.status === 'completed';
   const flags = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.flag]));
+  const notDone = new Set(locked ? (result?.notDone || []).map((n) => n.name) : []);
 
   const run = async (fn, okMsg) => {
     setError('');
@@ -259,6 +260,7 @@ export default function ResultWorkspace() {
                   type="number"
                   step="any"
                   disabled={locked}
+                  placeholder={notDone.has(p.name) ? 'Not done' : undefined}
                   style={{ width: 110, borderColor: color }}
                   value={values[p.name] ?? ''}
                   onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
