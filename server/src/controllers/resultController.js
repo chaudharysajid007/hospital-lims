@@ -4,6 +4,7 @@ import OrderTest from '../models/OrderTest.js';
 import Order from '../models/Order.js';
 import TestCatalog from '../models/TestCatalog.js';
 import { submitReport } from '../services/reportService.js';
+import { releaseIfBlocked } from '../utils/handBack.js';
 
 const has = (n) => n !== undefined && n !== null;
 
@@ -71,12 +72,25 @@ const canWork = (req, ot) => {
   return isAdmin || String(ot.startedBy) === String(req.user._id);
 };
 
+const STALE = {
+  code: 'STALE',
+  message: 'Someone else changed this result after you opened it. The latest values are shown now. Check them and save again.',
+};
+
+// The page sends the version it loaded (null if it saw no result). Old clients send none.
+const isStale = (req, existing) => {
+  const v = req.body?.version;
+  if (v === undefined) return false;
+  return v === null ? Boolean(existing) : !existing || existing.__v !== v;
+};
+
 const saveOrCreate = async (req, ot, existing, fields) => {
   const entry = { action: 'saved', by: req.user._id, at: new Date() };
 
   if (existing) {
     Object.assign(existing, fields);
     existing.history.push(entry);
+    // optimisticConcurrency: throws VersionError if someone saved in between
     return existing.save();
   }
 
@@ -115,6 +129,8 @@ export const saveNumericDraft = async (req, res, next) => {
     if (!canWork(req, ot)) {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
+
+    if (isStale(req, existing)) return res.status(409).json(STALE);
 
     const { values, comment } = req.body;
     if (!Array.isArray(values) || values.length === 0) {
@@ -182,6 +198,7 @@ export const saveNumericDraft = async (req, res, next) => {
     });
     res.json({ result });
   } catch (err) {
+    if (err.name === 'VersionError' || err.code === 11000) return res.status(409).json(STALE);
     next(err);
   }
 };
@@ -205,6 +222,7 @@ export const finalizeResult = async (req, res, next) => {
     if (!canWork(req, ot)) {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
+    if (isStale(req, result)) return res.status(409).json(STALE);
 
     const hasContent =
       (result.numericValues && result.numericValues.length > 0) ||
@@ -240,23 +258,37 @@ export const finalizeResult = async (req, res, next) => {
       }
     }
 
+    // Atomic: take the test only if it is still open by the same person.
+    // A block or hand-over that came first wins, and nothing is written for it here.
+    const claimed = await OrderTest.findOneAndUpdate(
+      { _id: ot._id, status: 'in_progress', startedBy: ot.startedBy ?? null },
+      { $set: { status: 'completed' } },
+      { new: true }
+    );
+    if (!claimed) {
+      return res.status(409).json({ message: 'This test was handed over or sent back to the queue. Reload the page.' });
+    }
+
     const now = new Date();
-    // Atomic: only the first click moves the result to 'final'
+    // Atomic: only the first click moves the result to 'final', and only if nobody saved in between
     const finalized = await Result.findOneAndUpdate(
-      { _id: result._id, status: { $ne: 'final' } },
+      { _id: result._id, status: { $ne: 'final' }, __v: result.__v },
       {
         $set: { status: 'final', finalizedBy: req.user._id, finalizedAt: now, ...partial },
         ...(partial ? {} : { $unset: { notDone: 1 } }),
         $push: { history: { action: 'finalized', by: req.user._id, at: now } },
+        $inc: { __v: 1 },
       },
       { new: true }
     );
     if (!finalized) {
-      return res.status(409).json({ message: 'Result is already finalized' });
+      await OrderTest.updateOne({ _id: ot._id, status: 'completed' }, { $set: { status: 'in_progress' } });
+      await releaseIfBlocked(ot._id, ot.startedBy, req.user._id, new Date());
+      const now2 = await Result.findById(result._id).select('status');
+      if (now2?.status === 'final') return res.status(409).json({ message: 'Result is already finalized' });
+      return res.status(409).json(STALE);
     }
-
-    ot.status = 'completed';
-    await ot.save();
+    ot.status = claimed.status;
 
     let reportSubmitted = false;
     try {
@@ -341,6 +373,8 @@ export const saveCultureDraft = async (req, res, next) => {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
+    if (isStale(req, existing)) return res.status(409).json(STALE);
+
     const { comment } = req.body;
     if (typeof req.body.organism !== 'string') {
       return res.status(400).json({ message: 'organism must be text' });
@@ -388,6 +422,7 @@ export const saveCultureDraft = async (req, res, next) => {
     });
     res.json({ result });
   } catch (err) {
+    if (err.name === 'VersionError' || err.code === 11000) return res.status(409).json(STALE);
     next(err);
   }
 };
@@ -414,6 +449,8 @@ export const saveDescriptiveDraft = async (req, res, next) => {
       return res.status(403).json({ message: 'This test was opened by another user' });
     }
 
+    if (isStale(req, existing)) return res.status(409).json(STALE);
+
     if (badComment(req.body.comment)) {
       return res.status(400).json({ message: 'comment must be text' });
     }
@@ -436,6 +473,7 @@ export const saveDescriptiveDraft = async (req, res, next) => {
     });
     res.json({ result });
   } catch (err) {
+    if (err.name === 'VersionError' || err.code === 11000) return res.status(409).json(STALE);
     next(err);
   }
 };

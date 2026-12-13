@@ -74,7 +74,8 @@ const resultSchema = new mongoose.Schema(
 
     history: { type: [historySchema], default: [] },
   },
-  { timestamps: true }
+  // Every save checks and bumps __v, so two people saving at once can't overwrite each other
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 export default mongoose.model('Result', resultSchema);

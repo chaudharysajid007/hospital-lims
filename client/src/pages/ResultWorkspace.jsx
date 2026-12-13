@@ -86,6 +86,9 @@ export default function ResultWorkspace() {
   const flags = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.flag]));
   const notDone = new Set(locked ? (result?.notDone || []).map((n) => n.name) : []);
 
+  // The version of the result this page loaded. The server refuses a save if someone changed it since.
+  const version = result ? result.__v : null;
+
   const run = async (fn, okMsg) => {
     setError('');
     setMessage('');
@@ -95,6 +98,8 @@ export default function ResultWorkspace() {
       setMessage(typeof custom === 'string' ? custom : okMsg);
       await load();
     } catch (err) {
+      // Someone else saved first: show their values, then the message
+      if (err.response?.status === 409 && err.response.data?.code === 'STALE') await load();
       setError(err.response?.data?.message || 'Action failed');
     } finally {
       setBusy(false);
@@ -106,7 +111,7 @@ export default function ResultWorkspace() {
       const list = Object.entries(values)
         .filter(([, v]) => v !== '')
         .map(([name, value]) => ({ name, value }));
-      await api.put(`/results/${id}/draft`, { values: list, comment });
+      await api.put(`/results/${id}/draft`, { values: list, comment, version });
     }, 'Draft saved');
 
   const saveCulture = () =>
@@ -115,30 +120,35 @@ export default function ResultWorkspace() {
         organism,
         antibiotics: abx.filter((a) => a.name.trim()),
         comment,
+        version,
       });
     }, 'Draft saved');
 
   const saveDescriptive = () =>
     run(async () => {
-      await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment });
+      await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment, version });
     }, 'Draft saved');
 
   // Saves whatever is currently on the screen, so Finalize never uses old saved values.
+  // Returns the new version, so Finalize can say which version it is locking.
   const persistDraft = async () => {
+    let r;
     if (type === 'numeric') {
       const list = Object.entries(values)
         .filter(([, v]) => v !== '')
         .map(([name, value]) => ({ name, value }));
-      await api.put(`/results/${id}/draft`, { values: list, comment });
+      r = await api.put(`/results/${id}/draft`, { values: list, comment, version });
     } else if (type === 'culture') {
-      await api.put(`/results/${id}/culture-draft`, {
+      r = await api.put(`/results/${id}/culture-draft`, {
         organism,
         antibiotics: abx.filter((a) => a.name.trim()),
         comment,
+        version,
       });
     } else {
-      await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment });
+      r = await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment, version });
     }
+    return r.data.result.__v;
   };
 
   const finalize = async () => {
@@ -148,10 +158,10 @@ export default function ResultWorkspace() {
     });
     if (!ok) return;
     run(async () => {
-      await persistDraft();
+      const saved = await persistDraft();
       let d;
       try {
-        ({ data: d } = await api.post(`/results/${id}/finalize`));
+        ({ data: d } = await api.post(`/results/${id}/finalize`, { version: saved }));
       } catch (err) {
         const info = err.response?.data;
         if (err.response?.status === 409 && info?.code === 'PARTIAL') {
@@ -161,7 +171,7 @@ export default function ResultWorkspace() {
             okText: 'Finalize anyway',
           });
           if (!go) return 'Finalize cancelled';
-          ({ data: d } = await api.post(`/results/${id}/finalize`, { confirmPartial: true }));
+          ({ data: d } = await api.post(`/results/${id}/finalize`, { confirmPartial: true, version: saved }));
         } else {
           throw err;
         }
