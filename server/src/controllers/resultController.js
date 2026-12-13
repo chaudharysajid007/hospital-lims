@@ -231,6 +231,7 @@ export const finalizeResult = async (req, res, next) => {
 
     const hasContent =
       (result.numericValues && result.numericValues.length > 0) ||
+      (result.mixedValues && result.mixedValues.length > 0) ||
       (result.culture && result.culture.organism) ||
       result.descriptiveValue;
     if (!hasContent) {
@@ -238,10 +239,12 @@ export const finalizeResult = async (req, res, next) => {
     }
 
     let partial = null;
-    if (ot.testSnapshot.templateType === 'numeric') {
+    const type = ot.testSnapshot.templateType;
+    if (type === 'numeric' || type === 'mixed') {
       const catalog = await TestCatalog.findById(ot.test);
-      const params = catalog?.parameters || [];
-      const done = new Set((result.numericValues || []).map((n) => n.name));
+      const params = (type === 'numeric' ? catalog?.parameters : catalog?.fields) || [];
+      const key = type === 'numeric' ? 'numericValues' : 'mixedValues';
+      const done = new Set((result[key] || []).map((n) => n.name));
       const missing = params.map((p) => p.name).filter((name) => !done.has(name));
 
       if (missing.length > 0 && req.body?.confirmPartial !== true) {
@@ -255,11 +258,16 @@ export const finalizeResult = async (req, res, next) => {
         // Keep catalog order, and remember where each skipped parameter goes
         const idx = new Map(params.map((p, i) => [p.name, i]));
         const at = (name) => idx.get(name) ?? params.length;
-        const values = result.toObject().numericValues.sort((a, b) => at(a.name) - at(b.name));
+        const values = result.toObject()[key].sort((a, b) => at(a.name) - at(b.name));
         const notDone = params
-          .map((p, i) => ({ name: p.name, unit: p.unit, pos: values.filter((v) => at(v.name) < i).length }))
+          .map((p, i) => ({
+            name: p.name,
+            unit: p.unit,
+            section: p.section,
+            pos: values.filter((v) => at(v.name) < i).length,
+          }))
           .filter((p) => !done.has(p.name));
-        partial = { numericValues: values, notDone };
+        partial = { [key]: values, notDone };
       }
     }
 
@@ -475,6 +483,126 @@ export const saveDescriptiveDraft = async (req, res, next) => {
     const result = await saveOrCreate(req, ot, existing, {
       descriptiveValue: value,
       comment: typeof req.body.comment === 'string' ? req.body.comment.trim() : undefined,
+    });
+    res.json({ result });
+  } catch (err) {
+    if (err.name === 'VersionError' || err.code === 11000) return res.status(409).json(STALE);
+    next(err);
+  }
+};
+
+const MAX_TEXT = 200;
+
+// What the reference column shows for a pick-from-list or text line
+const choiceRef = (f) => f.refText || (f.normal && f.normal.length > 0 ? f.normal.join(', ') : undefined);
+
+// Mixed tests (like urine routine): each line is a number, a pick from a list, or short text
+export const saveMixedDraft = async (req, res, next) => {
+  try {
+    const ot = await OrderTest.findById(req.params.orderTestId);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+
+    if (ot.testSnapshot.templateType !== 'mixed') {
+      return res.status(400).json({ message: 'This route is for mixed tests only' });
+    }
+
+    const existing = await Result.findOne({ orderTest: ot._id });
+    if (existing && existing.status === 'final') {
+      return res.status(409).json({ message: 'Result is finalized and locked' });
+    }
+
+    if (ot.status !== 'in_progress') {
+      return res.status(409).json({ message: `Open the test first (status: ${ot.status})` });
+    }
+
+    if (!canWork(req, ot)) {
+      return res.status(403).json({ message: 'This test was opened by another user' });
+    }
+
+    if (isStale(req, existing)) return res.status(409).json(STALE);
+
+    const { values, comment } = req.body || {};
+    if (!Array.isArray(values) || values.length === 0) {
+      return res.status(400).json({ message: 'values must be a non-empty list' });
+    }
+    if (badComment(comment)) {
+      return res.status(400).json({ message: 'comment must be text' });
+    }
+
+    const catalog = await TestCatalog.findById(ot.test);
+    const fields = catalog?.fields || [];
+    if (fields.length === 0) {
+      return res.status(400).json({ message: 'No fields are configured for this test yet' });
+    }
+
+    const byName = new Map();
+    for (const v of values) {
+      if (!v || typeof v !== 'object' || typeof v.name !== 'string') {
+        return res.status(400).json({ message: 'Each value needs a name and a value' });
+      }
+      const field = fields.find((f) => f.name === v.name);
+      if (!field) {
+        return res.status(400).json({ message: `Unknown field: ${v.name}` });
+      }
+      if (byName.has(v.name)) {
+        return res.status(400).json({ message: `Field ${v.name} appears twice` });
+      }
+
+      const line = {
+        name: field.name,
+        section: field.section,
+        kind: field.kind,
+        unit: field.unit,
+      };
+
+      if (field.kind === 'number') {
+        const num = parseNumber(v.value);
+        if (num === null) {
+          return res.status(400).json({ message: `Value for ${v.name} must be a number, like 12.5 or 0.5` });
+        }
+        if (num < 0 && !canBeNegative(field)) {
+          return res.status(400).json({ message: `Value for ${v.name} cannot be negative` });
+        }
+        Object.assign(line, {
+          value: String(num),
+          num,
+          refLow: field.refLow,
+          refHigh: field.refHigh,
+          refText: field.refText,
+          flag: computeFlag(num, field.refLow, field.refHigh),
+        });
+      } else if (field.kind === 'choice') {
+        const pick = typeof v.value === 'string' ? v.value.trim() : '';
+        if (!(field.options || []).includes(pick)) {
+          return res.status(400).json({
+            message: `Value for ${v.name} must be one of: ${(field.options || []).join(', ')}`,
+          });
+        }
+        const normal = field.normal || [];
+        Object.assign(line, {
+          value: pick,
+          refText: choiceRef(field),
+          flag: normal.length === 0 ? 'none' : normal.includes(pick) ? 'normal' : 'abnormal',
+        });
+      } else {
+        const text = typeof v.value === 'string' ? v.value.trim().replace(/\s+/g, ' ') : '';
+        if (!text) {
+          return res.status(400).json({ message: `Value for ${v.name} must be text` });
+        }
+        if (text.length > MAX_TEXT) {
+          return res.status(400).json({ message: `Keep ${v.name} to ${MAX_TEXT} characters or fewer` });
+        }
+        Object.assign(line, { value: text, refText: field.refText, flag: 'none' });
+      }
+      byName.set(v.name, line);
+    }
+
+    // Always kept in the catalog's order, so the report reads top to bottom
+    const mixedValues = fields.filter((f) => byName.has(f.name)).map((f) => byName.get(f.name));
+
+    const result = await saveOrCreate(req, ot, existing, {
+      mixedValues,
+      comment: typeof comment === 'string' ? comment.trim() : undefined,
     });
     res.json({ result });
   } catch (err) {

@@ -138,6 +138,7 @@ export const getWorkItem = async (req, res, next) => {
       test: ot,
       parameters: catalog?.parameters || [],
       allowedValues: catalog?.allowedValues || [],
+      fields: catalog?.fields || [],
       result,
     });
   } catch (err) {

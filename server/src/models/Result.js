@@ -3,6 +3,24 @@ import mongoose from 'mongoose';
 export const RESULT_STATUSES = ['draft', 'final'];
 export const FLAGS = ['low', 'high', 'normal', 'none'];
 export const INTERPRETATIONS = ['S', 'I', 'R'];
+export const MIXED_FLAGS = ['low', 'high', 'normal', 'abnormal', 'none'];
+
+// One saved line of a "mixed" test. value is the text shown; num is set for number fields.
+const mixedValueSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    section: { type: String },
+    kind: { type: String, required: true },
+    value: { type: String, required: true },
+    num: { type: Number },
+    unit: { type: String },
+    refLow: { type: Number },
+    refHigh: { type: Number },
+    refText: { type: String },
+    flag: { type: String, enum: MIXED_FLAGS, default: 'none' },
+  },
+  { _id: false }
+);
 
 const numericValueSchema = new mongoose.Schema(
   {
@@ -58,9 +76,10 @@ const resultSchema = new mongoose.Schema(
     status: { type: String, enum: RESULT_STATUSES, default: 'draft', index: true },
 
     numericValues: { type: [numericValueSchema], default: undefined },
+    mixedValues: { type: [mixedValueSchema], default: undefined },
     // Parameters left empty on a confirmed partial finalize. pos = how many entered values come before it
     notDone: {
-      type: [new mongoose.Schema({ name: String, unit: String, pos: Number }, { _id: false })],
+      type: [new mongoose.Schema({ name: String, unit: String, section: String, pos: Number }, { _id: false })],
       default: undefined,
     },
 

@@ -53,6 +53,15 @@ const flagOf = (v) => {
   return '';
 };
 
+// Reference column for one line of a mixed test
+const mixedRange = (v) => {
+  if (v.kind === 'number') {
+    const r = plainRange(v);
+    return r === '-' && v.refText ? v.refText : r;
+  }
+  return v.refText || '-';
+};
+
 // Everything the PDF shows, copied when a report version is created.
 // The PDF is drawn from this, so later edits to results never change an old version.
 export const buildSnapshot = ({ reportId, version, createdAt, patient, order, results, amendment }) => ({
@@ -89,6 +98,22 @@ export const buildSnapshot = ({ reportId, version, createdAt, patient, order, re
         test.rows.push(...skipped.filter((n) => n.pos === k).map(nd), row(v));
       });
       test.rows.push(...skipped.filter((n) => n.pos >= r.numericValues.length).map(nd));
+    } else if (r.mixedValues && r.mixedValues.length > 0) {
+      const skipped = (r.notDone || []).map((n) => ({ name: n.name, unit: n.unit || '', section: n.section || '', pos: n.pos }));
+      const row = (v) => ({
+        section: v.section || '',
+        name: v.name,
+        value: v.value,
+        unit: v.unit || '',
+        range: mixedRange(v),
+        flag: ['low', 'high', 'normal', 'abnormal'].includes(v.flag) ? v.flag : '',
+      });
+      const nd = (n) => ({ section: n.section, name: n.name, unit: n.unit, notDone: true });
+      test.mixed = [];
+      r.mixedValues.forEach((v, k) => {
+        test.mixed.push(...skipped.filter((n) => n.pos === k).map(nd), row(v));
+      });
+      test.mixed.push(...skipped.filter((n) => n.pos >= r.mixedValues.length).map(nd));
     } else if (r.culture && r.culture.organism) {
       test.culture = {
         organism: r.culture.organism,
@@ -244,7 +269,7 @@ export const renderReportPdf = (snap, { approvedAt } = {}) =>
 
     drawHeader();
     snap.tests.forEach((t) => {
-      const rowsNeeded = t.rows ? Math.min(t.rows.length, 3) : t.culture ? Math.min(t.culture.antibiotics.length, 3) + 1 : 1;
+      const rowsNeeded = t.rows ? Math.min(t.rows.length, 3) : t.mixed ? 3 : t.culture ? Math.min(t.culture.antibiotics.length, 3) + 1 : 1;
       if (doc.y + 44 + rowsNeeded * 18 > BOTTOM) newPage();
       title(t.name);
 
@@ -274,6 +299,51 @@ export const renderReportPdf = (snap, { approvedAt } = {}) =>
           tableRow(
             [[r.name, C.text, 'Helvetica'], [r.value, fc, ff], [r.unit, C.muted, 'Helvetica'], [r.range, C.muted, 'Helvetica'], [flagText, fc, ff]],
             cols, widths, crit ? C.criticalBg : hi ? C.highBg : lo ? C.lowBg : zebra, head
+          );
+        });
+        doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(0.5).strokeColor(C.line).stroke();
+      } else if (t.mixed) {
+        // Wider result column: these values are words like "Pale yellow"
+        const mc = [L + 8, L + 160, L + 300, L + 355, L + 440];
+        const mw = [148, 136, 51, 81, 70];
+        const labels = ['TEST', 'RESULT', 'UNIT', 'REFERENCE', 'FLAG'];
+        let section = '';
+        let i = 0;
+        const sectionRow = () =>
+          tableRow(
+            [[section.toUpperCase(), C.brand, 'Helvetica-Bold'], ['', C.text, 'Helvetica'], ['', C.text, 'Helvetica'], ['', C.text, 'Helvetica'], ['', C.text, 'Helvetica']],
+            mc, mw, C.brandLight, head
+          );
+        // On a new page: the title, the column names, and the section it is in
+        function head() {
+          title(t.name, true);
+          band(labels, mc);
+          if (section) sectionRow();
+        }
+        band(labels, mc);
+        t.mixed.forEach((r) => {
+          if (r.section && r.section !== section) {
+            section = r.section;
+            i = 0;
+            sectionRow();
+          }
+          const zebra = i++ % 2 ? C.grey : '#ffffff';
+          if (r.notDone) {
+            tableRow(
+              [[r.name, C.text, 'Helvetica'], ['Not done', C.muted, 'Helvetica-Oblique'], [r.unit, C.muted, 'Helvetica'], ['', C.text, 'Helvetica'], ['', C.text, 'Helvetica']],
+              mc, mw, zebra, head
+            );
+            return;
+          }
+          const hi = r.flag === 'high';
+          const lo = r.flag === 'low';
+          const ab = r.flag === 'abnormal';
+          const fc = hi || ab ? C.high : lo ? C.low : C.text;
+          const ff = hi || lo || ab ? 'Helvetica-Bold' : 'Helvetica';
+          const flagText = hi ? 'HIGH' : lo ? 'LOW' : ab ? 'ABNORMAL' : r.flag === 'normal' ? 'Normal' : '';
+          tableRow(
+            [[r.name, C.text, 'Helvetica'], [r.value, fc, ff], [r.unit, C.muted, 'Helvetica'], [r.range, C.muted, 'Helvetica'], [flagText, fc, ff]],
+            mc, mw, hi || ab ? C.highBg : lo ? C.lowBg : zebra, head
           );
         });
         doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(0.5).strokeColor(C.line).stroke();

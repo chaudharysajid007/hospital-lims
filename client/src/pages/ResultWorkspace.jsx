@@ -56,7 +56,7 @@ export default function ResultWorkspace() {
     try {
       const { data: d } = await api.get(`/queue/${id}`);
       const v = {};
-      (d.result?.numericValues || []).forEach((n) => {
+      [...(d.result?.numericValues || []), ...(d.result?.mixedValues || [])].forEach((n) => {
         v[n.name] = String(n.value);
       });
       let s = {
@@ -119,7 +119,8 @@ export default function ResultWorkspace() {
   const type = test.testSnapshot.templateType;
   const canReopen = ['super_admin', 'technician'].includes(user.role);
   const locked = result?.status === 'final' || test.status === 'completed';
-  const flags = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.flag]));
+  const savedLines = [...(result?.numericValues || []), ...(result?.mixedValues || [])];
+  const flags = Object.fromEntries(savedLines.map((n) => [n.name, n.flag]));
   const crits = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.critical]));
   const anyCritical = Object.values(crits).some((c) => c === 'low' || c === 'high');
   const notDone = new Set(locked ? (result?.notDone || []).map((n) => n.name) : []);
@@ -163,6 +164,16 @@ export default function ResultWorkspace() {
       });
     }, 'Draft saved');
 
+  const mixedList = () =>
+    Object.entries(values)
+      .filter(([, v]) => String(v).trim() !== '')
+      .map(([name, value]) => ({ name, value }));
+
+  const saveMixed = () =>
+    run(async () => {
+      await api.put(`/results/${id}/mixed-draft`, { values: mixedList(), comment, version });
+    }, 'Draft saved');
+
   const saveDescriptive = () =>
     run(async () => {
       await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment, version });
@@ -177,6 +188,8 @@ export default function ResultWorkspace() {
         .filter(([, v]) => v !== '')
         .map(([name, value]) => ({ name, value }));
       r = await api.put(`/results/${id}/draft`, { values: list, comment, version });
+    } else if (type === 'mixed') {
+      r = await api.put(`/results/${id}/mixed-draft`, { values: mixedList(), comment, version });
     } else if (type === 'culture') {
       r = await api.put(`/results/${id}/culture-draft`, {
         organism,
@@ -369,6 +382,86 @@ export default function ResultWorkspace() {
           })}
           {commentBox}
           {actions(saveNumeric)}
+        </div>
+      )}
+
+      {type === 'mixed' && (data.fields || []).length === 0 && (
+        <div className="card">No fields are configured for this test yet.</div>
+      )}
+
+      {type === 'mixed' && (data.fields || []).length > 0 && (
+        <div className="card">
+          {data.fields.map((f, i) => {
+            const flag = flags[f.name];
+            const bad = flag === 'high' || flag === 'low' || flag === 'abnormal';
+            const color = bad ? '#ef4444' : undefined;
+            const ref =
+              f.kind === 'number'
+                ? f.refLow != null || f.refHigh != null
+                  ? rangeText([f.refLow, f.refHigh])
+                  : f.refText || '-'
+                : f.refText || (f.normal || []).join(', ') || '-';
+            const value = values[f.name] ?? '';
+            const set = (x) => setValues((v) => ({ ...v, [f.name]: x }));
+            return (
+              <div key={f.name}>
+                {f.section && f.section !== data.fields[i - 1]?.section && (
+                  <div style={{ fontWeight: 700, marginTop: i ? 14 : 0, color: 'var(--muted)', fontSize: 13 }}>
+                    {f.section.toUpperCase()}
+                  </div>
+                )}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 0',
+                    borderBottom: '1px solid var(--border)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: '1 1 160px' }}>{f.name}</div>
+                  {f.kind === 'number' && (
+                    <input
+                      type="number"
+                      step="any"
+                      disabled={locked}
+                      placeholder={notDone.has(f.name) ? 'Not done' : undefined}
+                      style={{ width: 140, borderColor: color }}
+                      value={value}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  )}
+                  {f.kind === 'choice' && (
+                    <select disabled={locked} style={{ width: 140, borderColor: color }} value={value} onChange={(e) => set(e.target.value)}>
+                      <option value="">{notDone.has(f.name) ? 'Not done' : 'Select'}</option>
+                      {(f.options || []).map((o) => (
+                        <option key={o} value={o}>{o}</option>
+                      ))}
+                    </select>
+                  )}
+                  {f.kind === 'text' && (
+                    <input
+                      type="text"
+                      maxLength={200}
+                      disabled={locked}
+                      placeholder={notDone.has(f.name) ? 'Not done' : undefined}
+                      style={{ width: 220 }}
+                      value={value}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  )}
+                  <div style={{ width: 50, color: 'var(--muted)', fontSize: 13 }}>{f.unit}</div>
+                  <div style={{ width: 120, color: 'var(--muted)', fontSize: 13 }}>{ref}</div>
+                  <div style={{ minWidth: 50, color, fontWeight: 600, fontSize: 12 }}>
+                    {bad ? flag.toUpperCase() : ''}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {commentBox}
+          {actions(saveMixed)}
         </div>
       )}
 
