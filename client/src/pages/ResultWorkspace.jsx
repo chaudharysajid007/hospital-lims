@@ -46,6 +46,8 @@ export default function ResultWorkspace() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [techs, setTechs] = useState([]);
+  const [handTo, setHandTo] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -60,10 +62,14 @@ export default function ResultWorkspace() {
       setOrganism(d.result?.culture?.organism || '');
       setAbx(d.result?.culture?.antibiotics || []);
       setDescValue(d.result?.descriptiveValue || '');
+      if (user.role === 'super_admin') {
+        const { data: u } = await api.get('/users');
+        setTechs(u.users.filter((x) => x.role === 'technician' && x.isActive));
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load test');
     }
-  }, [id]);
+  }, [id, user.role]);
 
   useEffect(() => {
     load();
@@ -176,6 +182,16 @@ export default function ResultWorkspace() {
     run(() => api.post(`/results/${id}/reopen`, { reason }), 'Result reopened');
   };
 
+  const handOver = async () => {
+    const reason = await prompt('Why are you handing this test to another technician?', {
+      title: 'Hand over test',
+      placeholder: 'Reason (required)',
+      okText: 'Hand over',
+    });
+    if (!reason) return;
+    run(() => api.post(`/queue/${id}/handover`, { toUserId: handTo, reason }), 'Test handed over');
+  };
+
   const actions = (saveFn, saveDisabled = false) => (
     <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
       {!locked && (
@@ -228,6 +244,27 @@ export default function ResultWorkspace() {
           {test.startedBy && <> · started by {test.startedBy.name}</>}
         </p>
       </div>
+
+      {user.role === 'super_admin' && test.status === 'in_progress' && (
+        <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span>Hand over to</span>
+          <select value={handTo} onChange={(e) => setHandTo(e.target.value)}>
+            <option value="">Pick a technician</option>
+            {techs.filter((t) => t._id !== test.startedBy?._id).map((t) => (
+              <option key={t._id} value={t._id}>{t.name}</option>
+            ))}
+          </select>
+          <button onClick={handOver} disabled={busy || !handTo}>Hand over</button>
+        </div>
+      )}
+      {(test.workHistory || []).map((h, i) => (
+        <p key={i} style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 8px' }}>
+          {h.action === 'handed_over'
+            ? `Handed over from ${h.from?.name || 'nobody'} to ${h.to?.name} by ${h.by?.name}`
+            : `Put back in the queue from ${h.from?.name || 'nobody'} by ${h.by?.name}`}
+          {` on ${new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', hour12: false })}: ${h.reason}`}
+        </p>
+      ))}
 
       {error && <p style={{ color: '#ef4444' }}>{error}</p>}
       {message && <p style={{ color: '#22c55e' }}>{message}</p>}

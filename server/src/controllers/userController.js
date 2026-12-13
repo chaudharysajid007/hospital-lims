@@ -1,5 +1,6 @@
 import { EMAIL_RE } from '../utils/validate.js';
 import User, { ROLES } from '../models/User.js';
+import OrderTest from '../models/OrderTest.js';
 import { findOwner } from '../utils/owner.js';
 
 const same = (a, b) => String(a) === String(b);
@@ -88,7 +89,23 @@ export const setUserActive = async (req, res, next) => {
     user.isActive = isActive;
     await user.save();
 
-    res.json({ user: { id: user._id, isActive: user.isActive } });
+    // A blocked user's open tests go back to the queue, so another technician can take them
+    let released = 0;
+    if (!isActive) {
+      const r = await OrderTest.updateMany(
+        { status: 'in_progress', startedBy: user._id },
+        {
+          $set: { status: 'received' },
+          $unset: { startedBy: 1, startedAt: 1 },
+          $push: {
+            workHistory: { action: 'released', from: user._id, by: req.user._id, at: new Date(), reason: 'Technician blocked' },
+          },
+        }
+      );
+      released = r.modifiedCount;
+    }
+
+    res.json({ user: { id: user._id, isActive: user.isActive }, released });
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,7 @@
 import OrderTest from '../models/OrderTest.js';
 import TestCatalog from '../models/TestCatalog.js';
 import Result from '../models/Result.js';
+import User from '../models/User.js';
 
 export const getQueue = async (req, res, next) => {
   try {
@@ -125,6 +126,7 @@ export const getWorkItem = async (req, res, next) => {
         populate: { path: 'patient', select: 'patientId name age gender' },
       })
       .populate('startedBy', 'name')
+      .populate('workHistory.from workHistory.to workHistory.by', 'name')
       .lean();
 
     if (!ot) return res.status(404).json({ message: 'Test not found' });
@@ -138,6 +140,48 @@ export const getWorkItem = async (req, res, next) => {
       allowedValues: catalog?.allowedValues || [],
       result,
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Super Admin moves a test that is in progress to another active technician
+export const handOverTest = async (req, res, next) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!reason) return res.status(400).json({ message: 'A reason is required to hand over a test' });
+    if (reason.length > 500) {
+      return res.status(400).json({ message: 'Keep the reason to 500 characters or fewer' });
+    }
+    const toId = req.body?.toUserId;
+    const to = /^[a-f0-9]{24}$/.test(String(toId)) ? await User.findById(toId) : null;
+    if (!to || to.role !== 'technician' || !to.isActive) {
+      return res.status(400).json({ message: 'Pick an active technician to hand this test to' });
+    }
+
+    const ot = await OrderTest.findById(req.params.id);
+    if (!ot) return res.status(404).json({ message: 'Test not found' });
+    if (ot.status !== 'in_progress') {
+      return res.status(409).json({ message: `Only a test in progress can be handed over (status: ${ot.status})` });
+    }
+    if (String(ot.startedBy) === String(to._id)) {
+      return res.status(409).json({ message: 'This test is already with that technician' });
+    }
+
+    const now = new Date();
+    // Only succeeds if nobody else moved the test in the meantime
+    const moved = await OrderTest.findOneAndUpdate(
+      { _id: ot._id, status: 'in_progress', startedBy: ot.startedBy },
+      {
+        $set: { startedBy: to._id, startedAt: now },
+        $push: { workHistory: { action: 'handed_over', from: ot.startedBy, to: to._id, by: req.user._id, at: now, reason } },
+      },
+      { new: true }
+    );
+    if (!moved) {
+      return res.status(409).json({ message: 'This test changed while you were handing it over. Reload and try again.' });
+    }
+    res.json({ test: moved });
   } catch (err) {
     next(err);
   }

@@ -64,8 +64,9 @@ export default function Users() {
     setError('');
     setMessage('');
     try {
-      await api.patch(`/users/${u._id}/active`, { isActive: next });
-      setMessage(`${u.name} ${next ? 'unblocked' : 'blocked'}`);
+      const { data } = await api.patch(`/users/${u._id}/active`, { isActive: next });
+      const moved = data.released ? `. ${data.released} open test(s) went back to the queue` : '';
+      setMessage(`${u.name} ${next ? 'unblocked' : 'blocked'}${moved}`);
       await load();
     } catch (err) {
       setError(err.response?.data?.message || 'Action failed');

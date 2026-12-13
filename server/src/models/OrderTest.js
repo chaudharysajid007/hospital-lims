@@ -36,6 +36,18 @@ const orderTestSchema = new mongoose.Schema(
         reason: { type: String, trim: true },
       },
     ],
+    // Hand-overs between technicians, and tests put back in the queue
+    workHistory: [
+      {
+        action: { type: String, enum: ['handed_over', 'released'], required: true },
+        from: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        to: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        at: { type: Date, default: Date.now },
+        reason: { type: String, trim: true },
+        _id: false,
+      },
+    ],
   },
   { timestamps: true }
 );

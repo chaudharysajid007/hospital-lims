@@ -2,6 +2,7 @@ import Report from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
+import { giveBack } from '../utils/handBack.js';
 
 const MAX_REASON = 500;
 
@@ -72,10 +73,7 @@ export const amendReport = async (req, res, next) => {
       });
       await result.save();
 
-      ot.status = 'in_progress';
-      ot.startedBy = owner;
-      ot.startedAt = now;
-      await ot.save();
+      await giveBack(ot, owner, req.user._id, now);
     }
 
     res.json({ report: claimed });
