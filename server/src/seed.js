@@ -2,7 +2,8 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import User from './models/User.js';
 
-const [email, password] = process.argv.slice(2);
+const [rawEmail, password] = process.argv.slice(2);
+const email = (rawEmail || '').toLowerCase().trim();
 
 if (!email || !password) {
   console.error('Usage: node src/seed.js <email> <password>');

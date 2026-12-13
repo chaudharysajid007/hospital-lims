@@ -104,7 +104,9 @@ export default function Reports() {
 
   const fetchPdfBlob = async (id) => {
     const res = await api.get(`/reports/${id}/pdf`, { responseType: 'blob' });
-    return URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+    const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return url;
   };
 
   const viewPdf = async (id) => {

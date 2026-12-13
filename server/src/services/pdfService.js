@@ -39,6 +39,14 @@ export const generateReportPdf = ({ reportId, version, patient, order, results }
     const bottomLimit = doc.page.height - 120;
     const generated = fmt(new Date());
 
+    // Cut text with "..." if it is wider than the space (uses the current font)
+    const fit = (text, w) => {
+      let s = String(text ?? '');
+      if (doc.widthOfString(s) <= w) return s;
+      while (s.length > 1 && doc.widthOfString(s + '...') > w) s = s.slice(0, -1);
+      return s + '...';
+    };
+
     const drawHeader = () => {
       doc.font('Helvetica-Bold').fontSize(20).text(LAB.name, left, 40, { width, align: 'center' });
       doc
@@ -57,9 +65,9 @@ export const generateReportPdf = ({ reportId, version, patient, order, results }
       doc.fontSize(10);
       for (const [a, b, c, d] of rows) {
         doc.font('Helvetica-Bold').text(`${a}:`, left, y, { width: 80, lineBreak: false });
-        doc.font('Helvetica').text(String(b), left + 80, y, { width: 180, lineBreak: false });
+        doc.font('Helvetica').text(fit(b, 175), left + 80, y, { width: 180, lineBreak: false });
         doc.font('Helvetica-Bold').text(`${c}:`, left + 270, y, { width: 80, lineBreak: false });
-        doc.font('Helvetica').text(String(d), left + 350, y, { width: 170, lineBreak: false });
+        doc.font('Helvetica').text(fit(d, 165), left + 350, y, { width: 170, lineBreak: false });
         y += 16;
       }
       doc.moveTo(left, y + 4).lineTo(left + width, y + 4).stroke();
@@ -101,10 +109,10 @@ export const generateReportPdf = ({ reportId, version, patient, order, results }
           const y = doc.y;
           const flag = flagOf(v);
           const abnormal = flag === 'low' || flag === 'high';
-          doc.font('Helvetica').text(v.name, cols[0], y, { width: 195, lineBreak: false });
+          doc.font('Helvetica').text(fit(v.name, 190), cols[0], y, { width: 195, lineBreak: false });
           doc.font(abnormal ? 'Helvetica-Bold' : 'Helvetica').text(String(v.value), cols[1], y, { lineBreak: false });
           doc.font('Helvetica').text(v.unit || '', cols[2], y, { width: 55, lineBreak: false });
-          doc.text(rangeText(v), cols[3], y, { width: 95, lineBreak: false });
+          doc.text(fit(rangeText(v), 92), cols[3], y, { width: 95, lineBreak: false });
           doc
             .font(abnormal ? 'Helvetica-Bold' : 'Helvetica')
             .text(
