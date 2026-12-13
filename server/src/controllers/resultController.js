@@ -197,11 +197,18 @@ export const finalizeResult = async (req, res, next) => {
     }
 
     const now = new Date();
-    result.status = 'final';
-    result.finalizedBy = req.user._id;
-    result.finalizedAt = now;
-    result.history.push({ action: 'finalized', by: req.user._id, at: now });
-    await result.save();
+    // Atomic: only the first click moves the result to 'final'
+    const finalized = await Result.findOneAndUpdate(
+      { _id: result._id, status: { $ne: 'final' } },
+      {
+        $set: { status: 'final', finalizedBy: req.user._id, finalizedAt: now },
+        $push: { history: { action: 'finalized', by: req.user._id, at: now } },
+      },
+      { new: true }
+    );
+    if (!finalized) {
+      return res.status(409).json({ message: 'Result is already finalized' });
+    }
 
     ot.status = 'completed';
     await ot.save();
@@ -214,7 +221,7 @@ export const finalizeResult = async (req, res, next) => {
       console.error('Auto report failed:', e.message);
     }
 
-    res.json({ result, testStatus: ot.status, reportSubmitted });
+    res.json({ result: finalized, testStatus: ot.status, reportSubmitted });
   } catch (err) {
     next(err);
   }

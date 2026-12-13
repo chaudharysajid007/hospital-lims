@@ -99,13 +99,20 @@ export const approveReport = async (req, res, next) => {
     const now = new Date();
     const version = report.versions.length;
 
-    report.status = 'approved';
-    report.approvedBy = req.user._id;
-    report.approvedAt = now;
-    report.decisions.push({ action: 'approved', by: req.user._id, at: now, version });
-    await report.save();
+    // Atomic: succeeds only if the report is still under validation right now
+    const approved = await Report.findOneAndUpdate(
+      { _id: report._id, status: 'under_validation' },
+      {
+        $set: { status: 'approved', approvedBy: req.user._id, approvedAt: now },
+        $push: { decisions: { action: 'approved', by: req.user._id, at: now, version } },
+      },
+      { new: true }
+    );
+    if (!approved) {
+      return res.status(409).json({ message: 'Report was just approved or rejected by someone else' });
+    }
 
-    res.json({ report });
+    res.json({ report: approved });
   } catch (err) {
     next(err);
   }
@@ -130,15 +137,28 @@ export const rejectReport = async (req, res, next) => {
 
     const now = new Date();
 
-    report.status = 'rejected';
-    report.decisions.push({
-      action: 'rejected',
-      by: req.user._id,
-      at: now,
-      reason,
-      version: report.versions.length,
-    });
-    await report.save();
+    // Atomic: succeeds only if the report is still under validation right now
+    const claimed = await Report.findOneAndUpdate(
+      { _id: report._id, status: 'under_validation' },
+      {
+        $set: { status: 'rejected' },
+        $push: {
+          decisions: {
+            action: 'rejected',
+            by: req.user._id,
+            at: now,
+            reason,
+            version: report.versions.length,
+          },
+        },
+      },
+      { new: true }
+    );
+    if (!claimed) {
+      return res.status(409).json({ message: 'Report was just approved or rejected by someone else' });
+    }
+    report.status = claimed.status;
+    report.decisions = claimed.decisions;
 
     // Send every test of this order back to the technician's work queue
     const tests = await OrderTest.find({ order: order._id });
