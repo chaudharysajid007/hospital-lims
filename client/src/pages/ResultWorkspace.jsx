@@ -11,14 +11,25 @@ const pickRange = (p, gender) => {
     return [p.refLowMale, p.refHighMale];
   if (gender === 'female' && (p.refLowFemale != null || p.refHighFemale != null))
     return [p.refLowFemale, p.refHighFemale];
+  const m = p.refLowMale != null || p.refHighMale != null;
+  const f = p.refLowFemale != null || p.refHighFemale != null;
+  if (p.refLow == null && p.refHigh == null && (m || f)) {
+    // Gender "other": combined male and female range
+    if (!m || !f) return [null, null, true];
+    const lo = p.refLowMale != null && p.refLowFemale != null ? Math.min(p.refLowMale, p.refLowFemale) : null;
+    const hi = p.refHighMale != null && p.refHighFemale != null ? Math.max(p.refHighMale, p.refHighFemale) : null;
+    return [lo, hi, true];
+  }
   return [p.refLow, p.refHigh];
 };
 
-const rangeText = ([lo, hi]) => {
-  if (lo != null && hi != null) return `${lo} - ${hi}`;
-  if (lo != null) return `>= ${lo}`;
-  if (hi != null) return `<= ${hi}`;
-  return '-';
+const rangeText = ([lo, hi, bySex]) => {
+  let t = '-';
+  if (lo != null && hi != null) t = `${lo} - ${hi}`;
+  else if (lo != null) t = `>= ${lo}`;
+  else if (hi != null) t = `<= ${hi}`;
+  if (!bySex) return t;
+  return t === '-' ? 'Depends on sex' : `${t} (by sex)`;
 };
 
 export default function ResultWorkspace() {

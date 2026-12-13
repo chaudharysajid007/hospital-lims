@@ -24,6 +24,25 @@ const computeFlag = (value, low, high) => {
   return 'normal';
 };
 
+const sexSpecific = (p) =>
+  has(p.refLowMale) || has(p.refHighMale) || has(p.refLowFemale) || has(p.refHighFemale);
+
+// Gender "other" on a test with only male and female ranges: flag LOW or HIGH only
+// when the value is low (or high) for both sexes. Shows the combined range.
+const otherSexRange = (p, value) => {
+  const m = [p.refLowMale, p.refHighMale];
+  const f = [p.refLowFemale, p.refHighFemale];
+  const known = (r) => has(r[0]) || has(r[1]);
+  if (!known(m) || !known(f)) return { low: undefined, high: undefined, flag: 'none' };
+  const fm = computeFlag(value, m[0], m[1]);
+  const ff = computeFlag(value, f[0], f[1]);
+  return {
+    low: has(m[0]) && has(f[0]) ? Math.min(m[0], f[0]) : undefined,
+    high: has(m[1]) && has(f[1]) ? Math.max(m[1], f[1]) : undefined,
+    flag: fm === ff ? fm : 'none',
+  };
+};
+
 // Accepts a finite number, or a plain decimal string like "12.5". Nothing else.
 const parseNumber = (raw) => {
   let n = null;
@@ -128,16 +147,20 @@ export const saveNumericDraft = async (req, res, next) => {
           .json({ message: `Value for ${v.name} must be a valid positive number` });
       }
 
-      const { low, high } = pickRange(param, gender);
-      const sexSpecific = has(param.refLowMale) || has(param.refHighMale) || has(param.refLowFemale) || has(param.refHighFemale);
-      const refNote = sexSpecific && gender !== 'male' && gender !== 'female' && !has(low) && !has(high) ? 'Depends on sex' : undefined;
+      let { low, high } = pickRange(param, gender);
+      let flag = computeFlag(num, low, high);
+      let refNote;
+      if (sexSpecific(param) && gender !== 'male' && gender !== 'female' && !has(low) && !has(high)) {
+        ({ low, high, flag } = otherSexRange(param, num));
+        refNote = 'Depends on sex';
+      }
       numericValues.push({
         name: param.name,
         unit: param.unit,
         value: num,
         refLow: low,
         refHigh: high,
-        flag: computeFlag(num, low, high),
+        flag,
         refNote,
       });
     }

@@ -9,15 +9,22 @@ const fmt = (d) =>
 
 const has = (n) => n !== undefined && n !== null;
 
-const rangeText = (v) => {
-  if (v.refNote && !has(v.refLow) && !has(v.refHigh)) return v.refNote;
+const plainRange = (v) => {
   if (has(v.refLow) && has(v.refHigh)) return `${v.refLow} - ${v.refHigh}`;
   if (has(v.refLow)) return `>= ${v.refLow}`;
   if (has(v.refHigh)) return `<= ${v.refHigh}`;
   return '-';
 };
 
+const rangeText = (v) => {
+  const r = plainRange(v);
+  if (!v.refNote) return r;
+  return r === '-' ? v.refNote : `${r} (by sex)`;
+};
+
 const flagOf = (v) => {
+  // Sex-dependent range (gender "other"): the saved flag already checked both sexes
+  if (v.refNote) return v.flag || 'none';
   const value = Number(v.value);
   if (has(v.refLow) && value < v.refLow) return 'low';
   if (has(v.refHigh) && value > v.refHigh) return 'high';
@@ -139,7 +146,8 @@ export const generateReportPdf = ({ reportId, version, patient, order, results, 
           doc
             .font(abnormal ? 'Helvetica-Bold' : 'Helvetica')
             .text(
-              flag === 'high' ? 'HIGH' : flag === 'low' ? 'LOW' : flag === 'normal' ? 'Normal' : '',
+              flag === 'high' ? 'HIGH' : flag === 'low' ? 'LOW' : flag === 'normal' ? 'Normal'
+                : v.refNote && plainRange(v) !== '-' ? 'Depends on sex' : '',
               cols[4],
               y,
               { lineBreak: false }
