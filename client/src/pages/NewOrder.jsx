@@ -19,6 +19,7 @@ export default function NewOrder() {
   const [error, setError] = useState('');
   const [created, setCreated] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     api
@@ -40,7 +41,9 @@ export default function NewOrder() {
 
   const register = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setError('');
+    setSaving(true);
     try {
       const { data } = await api.post('/patients', { ...form, age: Number(form.age) });
       setPatient(data.patient);
@@ -48,6 +51,8 @@ export default function NewOrder() {
       setForm(EMPTY);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not register patient');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -192,8 +197,8 @@ export default function NewOrder() {
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
                 />
-                <button type="submit" style={{ background: 'var(--accent)', color: '#fff' }}>
-                  Save patient
+                <button type="submit" disabled={saving} style={{ background: 'var(--accent)', color: '#fff' }}>
+                  {saving ? 'Saving...' : 'Save patient'}
                 </button>
               </form>
             )}
