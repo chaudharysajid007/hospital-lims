@@ -75,6 +75,16 @@ export default function BatchReceiving() {
       inputRef.current?.focus();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not save');
+      if (err.response?.status === 409) {
+        // Someone else saved first: show the order as it is now
+        try {
+          const { data } = await api.get(`/orders/${detail.order.orderId}`);
+          setDetail(data);
+          setChoices({});
+        } catch {
+          // keep the old view if the reload fails
+        }
+      }
     } finally {
       setBusy(false);
     }

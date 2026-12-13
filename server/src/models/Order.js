@@ -11,6 +11,8 @@ const orderSchema = new mongoose.Schema(
     referringDoctor: { type: String, trim: true },
     clinicalNotes: { type: String, trim: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    // Short lock while one person saves receiving decisions for this order
+    receivingLock: { type: { token: String, at: Date }, select: false },
   },
   { timestamps: true }
 );
