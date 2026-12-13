@@ -1,5 +1,8 @@
 import { EMAIL_RE } from '../utils/validate.js';
 import User, { ROLES } from '../models/User.js';
+import { findOwner } from '../utils/owner.js';
+
+const same = (a, b) => String(a) === String(b);
 
 export const createUser = async (req, res, next) => {
   try {
@@ -15,6 +18,13 @@ export const createUser = async (req, res, next) => {
 
     if (!ROLES.includes(role)) {
       return res.status(400).json({ message: `role must be one of: ${ROLES.join(', ')}` });
+    }
+
+    if (role === 'super_admin') {
+      const owner = await findOwner();
+      if (owner && !same(owner._id, req.user._id)) {
+        return res.status(403).json({ message: 'Only the owner can create a Super Admin' });
+      }
     }
 
     if (name.trim().length < 2 || name.trim().length > 80) {
@@ -44,8 +54,10 @@ export const createUser = async (req, res, next) => {
 
 export const listUsers = async (req, res, next) => {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
-    res.json({ users });
+    const [users, owner] = await Promise.all([User.find().sort({ createdAt: -1 }), findOwner()]);
+    res.json({
+      users: users.map((u) => ({ ...u.toObject(), isOwner: !!owner && same(owner._id, u._id) })),
+    });
   } catch (err) {
     next(err);
   }
@@ -65,6 +77,14 @@ export const setUserActive = async (req, res, next) => {
       return res.status(403).json({ message: 'You cannot block your own account' });
     }
 
+    const owner = await findOwner();
+    if (owner && same(owner._id, user._id)) {
+      return res.status(403).json({ message: 'The owner account cannot be blocked' });
+    }
+    if (user.role === 'super_admin' && !(owner && same(owner._id, req.user._id))) {
+      return res.status(403).json({ message: 'Only the owner can block or unblock a Super Admin' });
+    }
+
     user.isActive = isActive;
     await user.save();
 
@@ -76,15 +96,28 @@ export const setUserActive = async (req, res, next) => {
 
 export const changePassword = async (req, res, next) => {
   try {
-    const { password } = req.body;
+    const { password, currentPassword } = req.body;
     if (typeof password !== 'string' || password.length < 8) {
       return res.status(400).json({ message: 'Password must be at least 8 characters' });
     }
 
-    const user = await User.findById(req.params.id);
+    const user = await User.findById(req.params.id).select('+password');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    // Any Super Admin can change a Super Admin password (including their own).
+    if (same(user._id, req.user._id)) {
+      // Your own password: prove it is you, so a stolen session cannot lock you out
+      if (typeof currentPassword !== 'string' || !(await user.matchPassword(currentPassword))) {
+        return res.status(403).json({ message: 'Your current password is wrong' });
+      }
+    } else if (user.role === 'super_admin') {
+      const owner = await findOwner();
+      if (owner && same(owner._id, user._id)) {
+        return res.status(403).json({ message: "Nobody can reset the owner's password" });
+      }
+      if (!(owner && same(owner._id, req.user._id))) {
+        return res.status(403).json({ message: "Only the owner can reset a Super Admin's password" });
+      }
+    }
 
     user.password = password;
     await user.save();

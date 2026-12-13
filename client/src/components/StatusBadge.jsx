@@ -12,6 +12,7 @@ const STYLES = {
   approved: { color: '#22c55e', label: 'approved' },
   urgent: { color: '#ef4444', label: 'URGENT' },
   blocked: { color: '#ef4444', label: 'blocked' },
+  owner: { color: '#8b5cf6', label: 'owner' },
 };
 
 export default function StatusBadge({ status }) {

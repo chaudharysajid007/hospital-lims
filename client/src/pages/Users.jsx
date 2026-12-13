@@ -9,7 +9,7 @@ const EMPTY = { name: '', email: '', password: '', role: 'technician' };
 
 export default function Users() {
   const { confirm, prompt } = useDialog();
-  const { user: me } = useAuth();
+  const { user: me, logout } = useAuth();
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
@@ -29,6 +29,10 @@ export default function Users() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const amOwner = users.some((u) => u._id === me?.id && u.isOwner);
+  // Owner manages everyone except themselves; other Super Admins manage only staff
+  const canManage = (u) => u._id !== me?.id && !u.isOwner && (u.role !== 'super_admin' || amOwner);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -89,6 +93,39 @@ export default function Users() {
     }
   };
 
+  const changeMyPw = async () => {
+    const current = await prompt('Type your current password.', {
+      title: 'Change my password',
+      placeholder: 'Current password',
+      okText: 'Next',
+      inputType: 'password',
+    });
+    if (!current) return;
+    const pw = await prompt('Type your new password (min 8 characters).', {
+      title: 'Change my password',
+      placeholder: 'New password',
+      okText: 'Change',
+      inputType: 'password',
+    });
+    if (!pw) return;
+    if (pw.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+    setError('');
+    setMessage('');
+    try {
+      await api.post(`/users/${me.id}/password`, { password: pw, currentPassword: current });
+      await confirm('Your password was changed. Log in again with the new password.', {
+        title: 'Password changed',
+        okText: 'OK',
+      });
+      logout();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not change password');
+    }
+  };
+
   return (
     <div>
       <h2 style={{ marginTop: 0 }}>Users</h2>
@@ -124,7 +161,7 @@ export default function Users() {
             onChange={(e) => setForm({ ...form, password: e.target.value })}
           />
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            {ROLES.map((r) => (
+            {ROLES.filter((r) => r !== 'super_admin' || amOwner).map((r) => (
               <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>
             ))}
           </select>
@@ -155,14 +192,14 @@ export default function Users() {
             </div>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <StatusBadge status={u.role.replace(/_/g, ' ')} />
+              {u.isOwner && <StatusBadge status="owner" />}
               {!u.isActive && <StatusBadge status="blocked" />}
-              {u.role !== 'super_admin' && (
+              {u._id === me?.id && <button onClick={changeMyPw}>Change my password</button>}
+              {canManage(u) && (
                 <>
                   <button onClick={() => changePw(u)}>Change password</button>
                   <button
                     onClick={() => toggle(u)}
-                    disabled={u._id === me?.id}
-                    title={u._id === me?.id ? 'You cannot block yourself' : ''}
                     style={
                       u.isActive
                         ? { borderColor: '#ef4444', color: '#ef4444' }
