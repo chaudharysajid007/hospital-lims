@@ -14,7 +14,8 @@ export const protect = async (req, res, next) => {
 
     const user = await User.findById(decoded.id);
 
-    if (!user || !user.isActive) {
+    // Blocked or deleted users are refused on every request, even with an old token
+    if (!user || !user.isActive || user.deletedAt) {
       return res.status(401).json({ message: 'User no longer valid' });
     }
 

@@ -20,7 +20,9 @@ export const login = async (req, res, next) => {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+    const found = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+    // A deleted user is treated exactly like an unknown email, so it can never log in again
+    const user = found && !found.deletedAt ? found : null;
 
     if (!user) {
       await bcrypt.compare(password, DUMMY_HASH);

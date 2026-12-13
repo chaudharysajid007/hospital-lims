@@ -5,8 +5,8 @@ import OrderTest from '../models/OrderTest.js';
 // Atomic: touches the test only if it is still open by that owner, so it is released once.
 export const releaseIfBlocked = async (otId, ownerId, byId, at) => {
   if (!ownerId) return;
-  const owner = await User.findById(ownerId).select('isActive');
-  if (owner?.isActive) return;
+  const owner = await User.findById(ownerId).select('isActive deletedAt');
+  if (owner?.isActive && !owner.deletedAt) return;
   await OrderTest.updateOne(
     { _id: otId, status: 'in_progress', startedBy: ownerId },
     {
@@ -20,8 +20,9 @@ export const releaseIfBlocked = async (otId, ownerId, byId, at) => {
 // After a reject or amend, a test goes back to the technician who did it.
 // If that person is blocked, it goes back to the queue for anyone to pick up.
 export const giveBack = async (ot, ownerId, byId, at) => {
-  const owner = ownerId ? await User.findById(ownerId).select('isActive') : null;
-  if (owner?.isActive) {
+  const owner = ownerId ? await User.findById(ownerId).select('isActive deletedAt') : null;
+  // A blocked or deleted technician never gets the test back
+  if (owner?.isActive && !owner.deletedAt) {
     ot.status = 'in_progress';
     ot.startedBy = owner._id;
     ot.startedAt = at;

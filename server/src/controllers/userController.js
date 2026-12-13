@@ -72,7 +72,8 @@ export const setUserActive = async (req, res, next) => {
     }
 
     const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    // A deleted user is gone for good: it cannot be unblocked or blocked again
+    if (!user || user.deletedAt) return res.status(404).json({ message: 'User not found' });
 
     if (String(user._id) === String(req.user._id)) {
       return res.status(403).json({ message: 'You cannot block your own account' });
@@ -119,7 +120,8 @@ export const changePassword = async (req, res, next) => {
     }
 
     const user = await User.findById(req.params.id).select('+password');
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    // A deleted user is gone for good: nobody can give it a new password
+    if (!user || user.deletedAt) return res.status(404).json({ message: 'User not found' });
 
     if (same(user._id, req.user._id)) {
       // Your own password: prove it is you, so a stolen session cannot lock you out

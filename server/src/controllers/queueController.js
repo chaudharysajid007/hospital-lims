@@ -155,7 +155,7 @@ export const handOverTest = async (req, res, next) => {
     }
     const toId = req.body?.toUserId;
     const to = /^[a-f0-9]{24}$/.test(String(toId)) ? await User.findById(toId) : null;
-    if (!to || to.role !== 'technician' || !to.isActive) {
+    if (!to || to.role !== 'technician' || !to.isActive || to.deletedAt) {
       return res.status(400).json({ message: 'Pick an active technician to hand this test to' });
     }
 
