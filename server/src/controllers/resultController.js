@@ -5,6 +5,7 @@ import Order from '../models/Order.js';
 import TestCatalog from '../models/TestCatalog.js';
 import { submitReport } from '../services/reportService.js';
 import { releaseIfBlocked } from '../utils/handBack.js';
+import { criticalLimits, criticalOf } from '../utils/critical.js';
 
 const has = (n) => n !== undefined && n !== null;
 
@@ -181,6 +182,7 @@ export const saveNumericDraft = async (req, res, next) => {
         ({ low, high, flag } = otherSexRange(param, num));
         refNote = 'Depends on sex';
       }
+      const crit = criticalLimits(param);
       numericValues.push({
         name: param.name,
         unit: param.unit,
@@ -189,6 +191,9 @@ export const saveNumericDraft = async (req, res, next) => {
         refHigh: high,
         flag,
         refNote,
+        critLow: crit?.low,
+        critHigh: crit?.high,
+        critical: crit ? criticalOf(num, crit.low, crit.high) : undefined,
       });
     }
 

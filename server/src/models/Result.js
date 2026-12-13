@@ -13,6 +13,10 @@ const numericValueSchema = new mongoose.Schema(
     refHigh: { type: Number },
     refNote: { type: String },
     flag: { type: String, enum: FLAGS, default: 'none' },
+    // Critical limits used when this value was saved, and whether the value is past them
+    critLow: { type: Number },
+    critHigh: { type: Number },
+    critical: { type: String, enum: ['low', 'high'] },
   },
   { _id: false }
 );

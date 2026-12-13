@@ -120,6 +120,8 @@ export default function ResultWorkspace() {
   const canReopen = ['super_admin', 'technician'].includes(user.role);
   const locked = result?.status === 'final' || test.status === 'completed';
   const flags = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.flag]));
+  const crits = Object.fromEntries((result?.numericValues || []).map((n) => [n.name, n.critical]));
+  const anyCritical = Object.values(crits).some((c) => c === 'low' || c === 'high');
   const notDone = new Set(locked ? (result?.notDone || []).map((n) => n.name) : []);
 
   // The version of the result this page loaded. The server refuses a save if someone changed it since.
@@ -322,11 +324,17 @@ export default function ResultWorkspace() {
 
       {type === 'numeric' && parameters.length > 0 && (
         <div className="card">
+          {anyCritical && (
+            <p style={{ color: '#b91c1c', fontWeight: 700, margin: '0 0 8px' }}>
+              Critical result. Tell the doctor at once.
+            </p>
+          )}
           {parameters.map((p) => {
             const range = pickRange(p, patient.gender);
             const flag = flags[p.name];
+            const crit = crits[p.name] === 'low' || crits[p.name] === 'high' ? crits[p.name] : '';
             const abnormal = flag === 'high' || flag === 'low';
-            const color = abnormal ? '#ef4444' : undefined;
+            const color = crit ? '#b91c1c' : abnormal ? '#ef4444' : undefined;
             return (
               <div
                 key={p.name}
@@ -353,8 +361,8 @@ export default function ResultWorkspace() {
                 <div style={{ width: 100, color: 'var(--muted)', fontSize: 13 }}>
                   {rangeText(range)}
                 </div>
-                <div style={{ width: 50, color, fontWeight: 600, fontSize: 12 }}>
-                  {abnormal ? flag.toUpperCase() : ''}
+                <div style={{ minWidth: 50, color, fontWeight: crit ? 700 : 600, fontSize: 12 }}>
+                  {crit ? `CRITICAL ${crit.toUpperCase()}` : abnormal ? flag.toUpperCase() : ''}
                 </div>
               </div>
             );

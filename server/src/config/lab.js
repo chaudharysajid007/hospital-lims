@@ -19,5 +19,7 @@ export const LAB = {
     highBg: '#fdecec',
     low: '#1d4ed8',
     lowBg: '#e8effd',
+    critical: '#991b1b',
+    criticalBg: '#f9d4d4',
   },
 };

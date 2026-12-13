@@ -81,6 +81,7 @@ export const buildSnapshot = ({ reportId, version, createdAt, patient, order, re
         refNote: v.refNote,
         range: rangeText(v),
         flag: flagOf(v),
+        critical: v.critical === 'low' || v.critical === 'high' ? v.critical : undefined,
       });
       const nd = (n) => ({ name: n.name, unit: n.unit, notDone: true });
       test.rows = [];
@@ -262,14 +263,17 @@ export const renderReportPdf = (snap, { approvedAt } = {}) =>
             );
             return;
           }
+          const crit = r.critical === 'low' || r.critical === 'high';
           const hi = r.flag === 'high';
           const lo = r.flag === 'low';
-          const fc = hi ? C.high : lo ? C.low : C.text;
-          const ff = hi || lo ? 'Helvetica-Bold' : 'Helvetica';
-          const flagText = hi ? 'HIGH' : lo ? 'LOW' : r.flag === 'normal' ? 'Normal' : r.flag === 'sex' ? 'Depends on sex' : '';
+          const fc = crit ? C.critical : hi ? C.high : lo ? C.low : C.text;
+          const ff = crit || hi || lo ? 'Helvetica-Bold' : 'Helvetica';
+          const flagText = crit
+            ? `CRITICAL ${r.critical.toUpperCase()}`
+            : hi ? 'HIGH' : lo ? 'LOW' : r.flag === 'normal' ? 'Normal' : r.flag === 'sex' ? 'Depends on sex' : '';
           tableRow(
             [[r.name, C.text, 'Helvetica'], [r.value, fc, ff], [r.unit, C.muted, 'Helvetica'], [r.range, C.muted, 'Helvetica'], [flagText, fc, ff]],
-            cols, widths, hi ? C.highBg : lo ? C.lowBg : zebra, head
+            cols, widths, crit ? C.criticalBg : hi ? C.highBg : lo ? C.lowBg : zebra, head
           );
         });
         doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(0.5).strokeColor(C.line).stroke();
