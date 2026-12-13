@@ -88,6 +88,20 @@ export default function Reports() {
     act(() => api.post(`/reports/${current}/approve`), 'Report approved');
   };
 
+  const amend = async () => {
+    const reason = await prompt('This report is already approved. The tests will go back to the technician and a new version will be made. Write the reason.', {
+      title: 'Amend approved report',
+      placeholder: 'Reason (required)',
+      okText: 'Amend',
+      danger: true,
+    });
+    if (!reason) return;
+    act(
+      () => api.post(`/reports/${current}/amend`, { reason }),
+      'Report reopened for correction. The old approved version is kept in history.'
+    );
+  };
+
   const reject = async () => {
     const reason = await prompt('The tests will go back to the technician. Write the reason.', {
       title: 'Reject report',
@@ -299,6 +313,15 @@ export default function Reports() {
                   Reject
                 </button>
               </>
+            )}
+            {isSuper && report.status === 'approved' && (
+              <button
+                onClick={amend}
+                disabled={busy}
+                style={{ borderColor: '#f59e0b', color: '#f59e0b' }}
+              >
+                Amend report
+              </button>
             )}
             {isTech && report.status === 'rejected' && (
               <button onClick={() => navigate('/queue')}>Go to Work Queue</button>
