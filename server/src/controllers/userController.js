@@ -1,6 +1,6 @@
 import { EMAIL_RE } from '../utils/validate.js';
 import User, { ROLES } from '../models/User.js';
-import OrderTest from '../models/OrderTest.js';
+import { releaseOpenTests } from '../utils/releaseTests.js';
 import { findOwner } from '../utils/owner.js';
 
 const same = (a, b) => String(a) === String(b);
@@ -93,17 +93,7 @@ export const setUserActive = async (req, res, next) => {
     // A blocked user's open tests go back to the queue, so another technician can take them
     let released = 0;
     if (!isActive) {
-      const r = await OrderTest.updateMany(
-        { status: 'in_progress', startedBy: user._id },
-        {
-          $set: { status: 'received' },
-          $unset: { startedBy: 1, startedAt: 1 },
-          $push: {
-            workHistory: { action: 'released', from: user._id, by: req.user._id, at: new Date(), reason: 'Technician blocked' },
-          },
-        }
-      );
-      released = r.modifiedCount;
+      released = await releaseOpenTests(user._id, req.user._id, new Date(), 'Technician blocked');
     }
 
     res.json({ user: { id: user._id, isActive: user.isActive }, released });
@@ -181,18 +171,9 @@ export const removeUser = async (req, res, next) => {
     if (!removed) return res.status(409).json({ message: 'This user was just removed' });
 
     // Open tests of a removed technician go back to the queue
-    const r = await OrderTest.updateMany(
-      { status: 'in_progress', startedBy: user._id },
-      {
-        $set: { status: 'received' },
-        $unset: { startedBy: 1, startedAt: 1 },
-        $push: {
-          workHistory: { action: 'released', from: user._id, by: req.user._id, at: now, reason: 'Technician removed' },
-        },
-      }
-    );
+    const released = await releaseOpenTests(user._id, req.user._id, now, 'Technician removed');
 
-    res.json({ removed: true, released: r.modifiedCount });
+    res.json({ removed: true, released });
   } catch (err) {
     next(err);
   }

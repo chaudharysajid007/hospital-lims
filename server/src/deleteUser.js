@@ -13,6 +13,7 @@ import OrderTest from './models/OrderTest.js';
 import Result from './models/Result.js';
 import Report from './models/Report.js';
 import { findOwner } from './utils/owner.js';
+import { releaseOpenTests } from './utils/releaseTests.js';
 
 const args = process.argv.slice(2);
 const email = (args.find((a) => !a.startsWith('--')) || '').toLowerCase().trim();
@@ -82,6 +83,10 @@ try {
     );
     process.exit(1);
   } else {
+    // Open tests go back to the queue first, so none stays stuck on a person who no longer exists.
+    // The history records the owner as the one who released them, since the owner runs this script.
+    const released = await releaseOpenTests(id, owner?._id || id, new Date(), 'Technician deleted');
+    if (released > 0) console.log(`\n${released} open test(s) went back to the queue.`);
     await User.deleteOne({ _id: id });
     console.log(`\nDELETED ${email} permanently.`);
   }
