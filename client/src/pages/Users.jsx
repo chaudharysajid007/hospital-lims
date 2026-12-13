@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 import { useDialog } from '../context/DialogContext';
+import { useAuth } from '../context/AuthContext';
 
 const ROLES = ['super_admin', 'technician', 'receptionist'];
 const EMPTY = { name: '', email: '', password: '', role: 'technician' };
 
 export default function Users() {
   const { confirm, prompt } = useDialog();
+  const { user: me } = useAuth();
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
@@ -159,6 +161,8 @@ export default function Users() {
                   <button onClick={() => changePw(u)}>Change password</button>
                   <button
                     onClick={() => toggle(u)}
+                    disabled={u._id === me?.id}
+                    title={u._id === me?.id ? 'You cannot block yourself' : ''}
                     style={
                       u.isActive
                         ? { borderColor: '#ef4444', color: '#ef4444' }

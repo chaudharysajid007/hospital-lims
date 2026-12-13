@@ -53,8 +53,8 @@ export const setUserActive = async (req, res, next) => {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (user.role === 'super_admin') {
-      return res.status(403).json({ message: 'A Super Admin account cannot be changed' });
+    if (String(user._id) === String(req.user._id)) {
+      return res.status(403).json({ message: 'You cannot block your own account' });
     }
 
     user.isActive = isActive;
@@ -76,9 +76,7 @@ export const changePassword = async (req, res, next) => {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (user.role === 'super_admin') {
-      return res.status(403).json({ message: 'A Super Admin password cannot be changed here' });
-    }
+    // Any Super Admin can change a Super Admin password (including their own).
 
     user.password = password;
     await user.save();

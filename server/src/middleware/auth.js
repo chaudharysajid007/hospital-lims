@@ -18,6 +18,13 @@ export const protect = async (req, res, next) => {
       return res.status(401).json({ message: 'User no longer valid' });
     }
 
+    if (
+      user.passwordChangedAt &&
+      decoded.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)
+    ) {
+      return res.status(401).json({ message: 'Password was changed. Please log in again.' });
+    }
+
     req.user = user;
     next();
   } catch (err) {
