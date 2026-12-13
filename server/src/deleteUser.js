@@ -3,6 +3,9 @@
 //   node src/deleteUser.js <email> --yes            -> deletes the account (only if it never did any work)
 //   node src/deleteUser.js <email> --yes --force    -> deletes it even if old records mention it
 //                                                     (old history will show a blank name for that person)
+// Someone already deleted from the Users screen is found by the email they used to have.
+// If a current user has that email now, the current user is picked; add --deleted to pick the deleted one.
+// If several deleted users had that email, they are listed; add --id=<id> to pick one.
 // The owner (first Super Admin) and the last Super Admin can never be deleted.
 import 'dotenv/config';
 import mongoose from 'mongoose';
@@ -19,20 +22,53 @@ const args = process.argv.slice(2);
 const email = (args.find((a) => !a.startsWith('--')) || '').toLowerCase().trim();
 const yes = args.includes('--yes');
 const force = args.includes('--force');
+const pickId = (args.find((a) => a.startsWith('--id=')) || '').slice(5).trim();
+// --id=<id> always means one of the deleted users
+const wantDeleted = args.includes('--deleted') || !!pickId;
 
 if (!email) {
-  console.error('Usage: node src/deleteUser.js <email> [--yes] [--force]');
+  console.error('Usage: node src/deleteUser.js <email> [--yes] [--force] [--deleted] [--id=<id>]');
   process.exit(1);
 }
 
+const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '?');
+const describe = (u) =>
+  `${u.name} <${u.email}>  role=${u.role}  active=${u.isActive}` +
+  (u.deletedAt ? `  (deleted from the Users screen on ${day(u.deletedAt)}, email was ${u.deletedEmail})` : '');
+
 await mongoose.connect(process.env.MONGO_URI);
 try {
-  const user = await User.findOne({ email });
-  if (!user) {
-    console.log(`No user with email ${email}. Nothing to do.`);
-    process.exit(0);
+  // Users deleted from the Users screen had their email changed, so look them up by the email they used to have
+  const current = await User.findOne({ email });
+  const deleted = await User.find({ deletedEmail: email, deletedAt: { $exists: true } }).sort({ deletedAt: 1 });
+
+  let user = null;
+  if (current && !wantDeleted) {
+    user = current;
+    if (deleted.length > 0) {
+      console.log(`Note: ${deleted.length} deleted user(s) also had this email. This run is about the current user.`);
+      console.log('      Add --deleted to pick the deleted one instead.');
+    }
+  } else {
+    let pool = deleted;
+    if (pickId) pool = deleted.filter((u) => String(u._id) === pickId);
+    if (pool.length === 0) {
+      if (pickId) {
+        console.error(`REFUSED: no deleted user with id ${pickId} had email ${email}.`);
+        process.exit(1);
+      }
+      console.log(`No ${wantDeleted ? 'deleted ' : ''}user with email ${email}. Nothing to do.`);
+      process.exit(0);
+    }
+    if (pool.length > 1) {
+      console.error(`REFUSED: ${pool.length} deleted users had email ${email}:`);
+      for (const u of pool) console.error(`  --id=${u._id}  ${describe(u)}`);
+      console.error('Run again with the --id=... of the one you mean.');
+      process.exit(1);
+    }
+    user = pool[0];
   }
-  console.log(`Found: ${user.name} <${user.email}>  role=${user.role}  active=${user.isActive}`);
+  console.log(`Found: ${describe(user)}`);
 
   const owner = await findOwner();
   if (owner && String(owner._id) === String(user._id)) {
@@ -88,7 +124,7 @@ try {
     const released = await releaseOpenTests(id, owner?._id || id, new Date(), 'Technician deleted');
     if (released > 0) console.log(`\n${released} open test(s) went back to the queue.`);
     await User.deleteOne({ _id: id });
-    console.log(`\nDELETED ${email} permanently.`);
+    console.log(`\nDELETED ${user.name} <${user.deletedEmail || user.email}> (id ${id}) permanently.`);
   }
 } finally {
   await mongoose.disconnect();
