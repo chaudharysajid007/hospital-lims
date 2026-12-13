@@ -52,12 +52,17 @@ export const openTest = async (req, res, next) => {
       return res.status(409).json({ message: `Cannot open a test with status: ${ot.status}` });
     }
 
-    ot.status = 'in_progress';
-    ot.startedBy = req.user._id;
-    ot.startedAt = new Date();
-    await ot.save();
+    // Only succeeds if the test is still 'received', so two people cannot both open it.
+    const opened = await OrderTest.findOneAndUpdate(
+      { _id: ot._id, status: 'received' },
+      { $set: { status: 'in_progress', startedBy: req.user._id, startedAt: new Date() } },
+      { new: true }
+    );
+    if (!opened) {
+      return res.status(409).json({ message: 'This test was just opened by another user' });
+    }
 
-    res.json({ test: ot });
+    res.json({ test: opened });
   } catch (err) {
     next(err);
   }
