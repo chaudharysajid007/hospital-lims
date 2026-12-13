@@ -5,6 +5,7 @@ import StatusBadge from '../components/StatusBadge';
 import Autocomplete from '../components/Autocomplete';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
+import { readBackup, writeBackup, dropBackup } from '../utils/draftBackup';
 
 const pickRange = (p, gender) => {
   if (gender === 'male' && (p.refLowMale != null || p.refHighMale != null))
@@ -48,20 +49,43 @@ export default function ResultWorkspace() {
   const [busy, setBusy] = useState(false);
   const [techs, setTechs] = useState([]);
   const [handTo, setHandTo] = useState('');
+  // What the server has, as text, so we can tell when the screen has unsaved changes
+  const [savedText, setSavedText] = useState(null);
 
   const load = useCallback(async () => {
     try {
       const { data: d } = await api.get(`/queue/${id}`);
-      setData(d);
       const v = {};
       (d.result?.numericValues || []).forEach((n) => {
         v[n.name] = String(n.value);
       });
-      setValues(v);
-      setComment(d.result?.comment || '');
-      setOrganism(d.result?.culture?.organism || '');
-      setAbx(d.result?.culture?.antibiotics || []);
-      setDescValue(d.result?.descriptiveValue || '');
+      let s = {
+        values: v,
+        comment: d.result?.comment || '',
+        organism: d.result?.culture?.organism || '',
+        abx: d.result?.culture?.antibiotics || [],
+        descValue: d.result?.descriptiveValue || '',
+      };
+      const serverText = JSON.stringify(s);
+
+      // Values typed before the login ran out come back, if nobody changed the result since
+      const backup = readBackup(user.id, id);
+      const open = d.result?.status !== 'final' && d.test.status === 'in_progress';
+      if (backup && open && backup.version === (d.result ? d.result.__v : null)) {
+        s = backup.state;
+        setMessage('Your values from before you were logged out are back. They are not saved yet: check them and save.');
+      } else if (backup) {
+        dropBackup(user.id, id);
+        if (open) setError('Someone changed this result while you were logged out, so your unsaved values were not put back.');
+      }
+
+      setSavedText(serverText);
+      setData(d);
+      setValues(s.values);
+      setComment(s.comment);
+      setOrganism(s.organism);
+      setAbx(s.abx);
+      setDescValue(s.descValue);
       if (user.role === 'super_admin') {
         const { data: u } = await api.get('/users');
         setTechs(u.users.filter((x) => x.role === 'technician' && x.isActive));
@@ -69,11 +93,23 @@ export default function ResultWorkspace() {
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load test');
     }
-  }, [id, user.role]);
+  }, [id, user.role, user.id]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Keep unsaved changes in this tab, so they survive being sent to the login page
+  useEffect(() => {
+    if (!data || savedText === null) return;
+    const state = { values, comment, organism, abx, descValue };
+    const open = data.result?.status !== 'final' && data.test.status === 'in_progress';
+    if (open && JSON.stringify(state) !== savedText) {
+      writeBackup(user.id, id, { version: data.result ? data.result.__v : null, state });
+    } else {
+      dropBackup(user.id, id);
+    }
+  }, [data, savedText, values, comment, organism, abx, descValue, user.id, id]);
 
   if (error && !data) return <p style={{ color: '#ef4444' }}>{error}</p>;
   if (!data) return <p>Loading...</p>;
@@ -95,6 +131,7 @@ export default function ResultWorkspace() {
     setBusy(true);
     try {
       const custom = await fn();
+      dropBackup(user.id, id);
       setMessage(typeof custom === 'string' ? custom : okMsg);
       await load();
     } catch (err) {

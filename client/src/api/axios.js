@@ -16,7 +16,9 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && window.location.pathname !== '/login') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      // Come back to the same page after logging in again
+      const here = window.location.pathname + window.location.search;
+      window.location.href = '/login?next=' + encodeURIComponent(here);
     }
     return Promise.reject(err);
   }
