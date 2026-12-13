@@ -105,6 +105,24 @@ export default function ResultWorkspace() {
       await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment });
     }, 'Draft saved');
 
+  // Saves whatever is currently on the screen, so Finalize never uses old saved values.
+  const persistDraft = async () => {
+    if (type === 'numeric') {
+      const list = Object.entries(values)
+        .filter(([, v]) => v !== '')
+        .map(([name, value]) => ({ name, value }));
+      await api.put(`/results/${id}/draft`, { values: list, comment });
+    } else if (type === 'culture') {
+      await api.put(`/results/${id}/culture-draft`, {
+        organism,
+        antibiotics: abx.filter((a) => a.name.trim()),
+        comment,
+      });
+    } else {
+      await api.put(`/results/${id}/descriptive-draft`, { value: descValue, comment });
+    }
+  };
+
   const finalize = async () => {
     const ok = await confirm('This result will be locked after finalizing.', {
       title: 'Finalize result',
@@ -112,6 +130,7 @@ export default function ResultWorkspace() {
     });
     if (!ok) return;
     run(async () => {
+      await persistDraft();
       let d;
       try {
         ({ data: d } = await api.post(`/results/${id}/finalize`));
