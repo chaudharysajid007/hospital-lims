@@ -13,6 +13,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
+    // Too many requests: make sure every page shows a clear message, even if the server sent plain text
+    if (err.response?.status === 429 && !err.response.data?.message) {
+      err.response.data = { message: 'Too many requests. Please wait a few minutes and try again.' };
+    }
     if (err.response?.status === 401 && window.location.pathname !== '/login') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');

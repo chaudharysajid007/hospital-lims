@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
+import { apiLimiter, loginLimiters } from './middleware/rateLimits.js';
 import { sanitize } from './middleware/sanitize.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
@@ -24,17 +24,8 @@ app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(sanitize);
 app.use(morgan('dev'));
-app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, max: 300 }));
-
-app.use(
-  '/api/auth/login',
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 10,
-    skipSuccessfulRequests: true,
-    message: { message: 'Too many failed login attempts. Try again in 15 minutes.' },
-  })
-);
+app.use('/api', apiLimiter);
+app.use('/api/auth/login', loginLimiters);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
