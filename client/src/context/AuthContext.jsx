@@ -2,12 +2,21 @@ import { createContext, useContext, useState } from 'react';
 import api from '../api/axios';
 import { dropAllBackups } from '../utils/draftBackup';
 
+// Old versions kept the login in localStorage (stays after the browser closes). Remove it.
+try {
+  const legacy = window.localStorage;
+  legacy.removeItem('token');
+  legacy.removeItem('user');
+} catch {
+  // storage blocked: nothing to remove
+}
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('user'));
+      return JSON.parse(sessionStorage.getItem('user'));
     } catch {
       return null;
     }
@@ -15,15 +24,15 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data.user));
+    sessionStorage.setItem('token', data.token);
+    sessionStorage.setItem('user', JSON.stringify(data.user));
     dropAllBackups(data.user.id);
     setUser(data.user);
   };
 
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
     dropAllBackups();
     setUser(null);
   };

@@ -5,7 +5,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+  const token = sessionStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -18,8 +18,8 @@ api.interceptors.response.use(
       err.response.data = { message: 'Too many requests. Please wait a few minutes and try again.' };
     }
     if (err.response?.status === 401 && window.location.pathname !== '/login') {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      sessionStorage.removeItem('token');
+      sessionStorage.removeItem('user');
       // Come back to the same page after logging in again
       const here = window.location.pathname + window.location.search;
       window.location.href = '/login?next=' + encodeURIComponent(here);
