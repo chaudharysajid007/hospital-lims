@@ -1,3 +1,4 @@
+import { nextSeq, highestUsed } from '../utils/nextSeq.js';
 import mongoose from 'mongoose';
 
 const patientSchema = new mongoose.Schema(
@@ -15,8 +16,8 @@ const patientSchema = new mongoose.Schema(
 
 patientSchema.pre('validate', async function () {
   if (this.patientId) return;
-  const count = await mongoose.model('Patient').countDocuments();
-  this.patientId = `PT-${String(count + 1).padStart(6, '0')}`;
+  const n = await nextSeq('patient', () => highestUsed(mongoose.model('Patient'), 'patientId'));
+  this.patientId = `PT-${String(n).padStart(6, '0')}`;
 });
 
 export default mongoose.model('Patient', patientSchema);

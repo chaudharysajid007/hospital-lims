@@ -1,3 +1,4 @@
+import { nextSeq, highestUsed } from '../utils/nextSeq.js';
 import mongoose from 'mongoose';
 
 export const REPORT_STATUSES = ['under_validation', 'rejected', 'approved'];
@@ -48,8 +49,8 @@ const reportSchema = new mongoose.Schema(
 
 reportSchema.pre('validate', async function () {
   if (this.reportId) return;
-  const count = await mongoose.model('Report').countDocuments();
-  this.reportId = `RPT-${String(count + 1).padStart(6, '0')}`;
+  const n = await nextSeq('report', () => highestUsed(mongoose.model('Report'), 'reportId'));
+  this.reportId = `RPT-${String(n).padStart(6, '0')}`;
 });
 
 export default mongoose.model('Report', reportSchema);

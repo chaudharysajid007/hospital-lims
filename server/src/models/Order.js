@@ -1,3 +1,4 @@
+import { nextSeq, highestUsed } from '../utils/nextSeq.js';
 import mongoose from 'mongoose';
 
 export const PRIORITIES = ['routine', 'urgent'];
@@ -24,11 +25,12 @@ orderSchema.pre('validate', async function () {
   const day = pk.slice(8, 10);
   const prefix = `${year}-${day}${month}-`;
 
-  const count = await mongoose
-    .model('Order')
-    .countDocuments({ orderId: { $regex: `^${prefix}` } });
+  // One counter per day, so the number restarts every day (2026-1312-01, -02, ...)
+  const n = await nextSeq(`order-${prefix}`, () =>
+    highestUsed(mongoose.model('Order'), 'orderId', { orderId: { $regex: `^${prefix}` } })
+  );
 
-  this.orderId = `${prefix}${String(count + 1).padStart(2, '0')}`;
+  this.orderId = `${prefix}${String(n).padStart(2, '0')}`;
 });
 
 export default mongoose.model('Order', orderSchema);
