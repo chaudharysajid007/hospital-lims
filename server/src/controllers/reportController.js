@@ -1,10 +1,9 @@
-import path from 'path';
 import Report, { REPORT_STATUSES } from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
 import { giveBack } from '../utils/handBack.js';
-import { REPORTS_DIR } from '../services/pdfService.js';
+import { renderReportPdf } from '../services/pdfService.js';
 import { submitReport } from '../services/reportService.js';
 
 export const createReport = async (req, res, next) => {
@@ -28,7 +27,7 @@ export const getReport = async (req, res, next) => {
     if (!order) return res.status(404).json({ message: 'Order not found' });
 
     const report = await Report.findOne({ order: order._id })
-      .select('-versions.pdfData')
+      .select('-versions.snapshot')
       .populate('versions.createdBy', 'name')
       .populate('decisions.by', 'name')
       .populate('approvedBy', 'name');
@@ -160,21 +159,21 @@ export const downloadReport = async (req, res, next) => {
     }
 
     const latest = report.versions[report.versions.length - 1];
+    if (!latest.snapshot) {
+      return res.status(410).json({ message: 'This report version has no saved data. Send it again from the work queue.' });
+    }
 
+    // The signature shows when this version was approved (still true while a correction is in progress)
+    const approval = report.decisions.filter((d) => d.action === 'approved' && d.version === latest.version).pop();
+    const pdf = await renderReportPdf(latest.snapshot, { approvedAt: approval ? approval.at : null });
 
     report.downloads.push({ by: req.user._id, version: latest.version });
     await report.save();
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${latest.pdfPath}"`);
+    res.setHeader('Content-Disposition', `inline; filename="${report.reportId}-v${latest.version}.pdf"`);
     res.setHeader('Cache-Control', 'no-store');
-    if (latest.pdfData) {
-      return res.send(latest.pdfData);
-    }
-    const fullPath = path.join(REPORTS_DIR, path.basename(latest.pdfPath));
-    res.sendFile(fullPath, (err) => {
-      if (err && !res.headersSent) next(err);
-    });
+    res.send(pdf);
   } catch (err) {
     next(err);
   }
@@ -190,7 +189,7 @@ export const listReports = async (req, res, next) => {
     }
 
     const reports = await Report.find({ status })
-      .select('-versions.pdfData')
+      .select('-versions.snapshot')
       .populate({
         path: 'order',
         select: 'orderId patient',

@@ -2,7 +2,7 @@ import Report from '../models/Report.js';
 import Order from '../models/Order.js';
 import OrderTest from '../models/OrderTest.js';
 import Result from '../models/Result.js';
-import { generateReportPdf } from './pdfService.js';
+import { buildSnapshot } from './pdfService.js';
 import { isDuplicateOn } from '../utils/createWithRetry.js';
 
 // If the report was amended after approval, the new version replaces the approved one
@@ -48,9 +48,11 @@ export const submitReport = async (orderMongoId, userId) => {
     // Resubmit after a reject or an amend. Several tests can finish at the same
     // moment, so only one request may add the next version.
     const version = report.versions.length + 1;
-    const { fileName, buffer } = await generateReportPdf({
+    const createdAt = new Date();
+    const snapshot = buildSnapshot({
       reportId: report.reportId,
       version,
+      createdAt,
       patient: order.patient,
       order,
       results,
@@ -65,10 +67,9 @@ export const submitReport = async (orderMongoId, userId) => {
         $push: {
           versions: {
             version,
-            pdfPath: fileName,
-            pdfData: buffer,
+            snapshot,
             createdBy: userId,
-            createdAt: new Date(),
+            createdAt,
             resultIds: results.map((r) => r._id),
           },
         },
@@ -84,25 +85,18 @@ export const submitReport = async (orderMongoId, userId) => {
   report = new Report({ order: order._id });
   const version = 1;
 
-  // The report ID is printed inside the PDF, so if another report took the same
-  // ID at the same moment we must pick a new ID and build the PDF again.
+  // The report ID is saved in the snapshot, so if another report took the same
+  // ID at the same moment we must pick a new ID and build the snapshot again.
   const tries = 6;
   for (let i = 0; i < tries; i += 1) {
     if (!report.reportId) await report.validate();
 
-    const { fileName, buffer } = await generateReportPdf({
-      reportId: report.reportId,
-      version,
-      patient: order.patient,
-      order,
-      results,
-    });
-
+    const createdAt = new Date();
     report.versions.push({
       version,
-      pdfPath: fileName,
-      pdfData: buffer,
+      snapshot: buildSnapshot({ reportId: report.reportId, version, createdAt, patient: order.patient, order, results }),
       createdBy: userId,
+      createdAt,
       resultIds: results.map((r) => r._id),
     });
     report.status = 'under_validation';

@@ -6,8 +6,8 @@ export const REPORT_STATUSES = ['under_validation', 'rejected', 'approved'];
 const versionSchema = new mongoose.Schema(
   {
     version: { type: Number, required: true },
-    pdfPath: { type: String },
-    pdfData: { type: Buffer },
+    // Everything the PDF shows, frozen when this version is made. The PDF is drawn from it on download.
+    snapshot: { type: mongoose.Schema.Types.Mixed },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     createdAt: { type: Date, default: Date.now },
     resultIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Result' }],
