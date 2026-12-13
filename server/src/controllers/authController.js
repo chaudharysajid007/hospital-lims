@@ -1,5 +1,11 @@
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import User from '../models/User.js';
+
+// Used when the email does not exist, so the answer takes as long as a real check
+// and nobody can find out which emails are registered by measuring the time.
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 
 const signToken = (user) =>
   jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
@@ -16,6 +22,9 @@ export const login = async (req, res, next) => {
 
     const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
 
+    if (!user) {
+      await bcrypt.compare(password, DUMMY_HASH);
+    }
     if (!user || !(await user.matchPassword(password))) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
