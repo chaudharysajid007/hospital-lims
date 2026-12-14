@@ -3,6 +3,8 @@ import TestCatalog from '../models/TestCatalog.js';
 import Result from '../models/Result.js';
 import User from '../models/User.js';
 import { normalValuesOf } from '../utils/descriptive.js';
+import { ageInDays, ageText } from '../utils/age.js';
+import { ageRangeFor, AGE_NOT_EXACT } from '../utils/ageRange.js';
 
 export const getQueue = async (req, res, next) => {
   try {
@@ -118,13 +120,23 @@ export const listWorkspace = async (req, res, next) => {
   }
 };
 
+const childRefs = (params, ageDays) => {
+  const refs = {};
+  for (const p of params) {
+    const child = ageRangeFor(p, ageDays);
+    if (child?.band) refs[p.name] = { low: child.band.low, high: child.band.high, label: child.band.label };
+    else if (child?.unknown) refs[p.name] = { label: AGE_NOT_EXACT };
+  }
+  return refs;
+};
+
 export const getWorkItem = async (req, res, next) => {
   try {
     const ot = await OrderTest.findById(req.params.id)
       .populate({
         path: 'order',
-        select: 'orderId priority patient',
-        populate: { path: 'patient', select: 'patientId name age gender' },
+        select: 'orderId priority patient createdAt',
+        populate: { path: 'patient', select: 'patientId name age ageUnit gender createdAt' },
       })
       .populate('startedBy', 'name')
       .populate('workHistory.from workHistory.to workHistory.by', 'name')
@@ -141,6 +153,9 @@ export const getWorkItem = async (req, res, next) => {
       allowedValues: catalog?.allowedValues || [],
       fields: catalog?.fields || [],
       normalValues: normalValuesOf(catalog),
+      // Age on the order date, and the child range for each parameter that has one
+      ageText: ageText(ot.order.patient, ot.order.createdAt),
+      ageRefs: childRefs(catalog?.parameters || [], ageInDays(ot.order.patient, ot.order.createdAt)),
       result,
     });
   } catch (err) {

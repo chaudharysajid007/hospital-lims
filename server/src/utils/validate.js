@@ -11,8 +11,18 @@ export const cleanPatient = (body) => {
   }
 
   const ageNum = typeof b.age === 'number' ? b.age : isStr(b.age) && b.age.trim() !== '' ? Number(b.age) : NaN;
-  if (!Number.isInteger(ageNum) || ageNum < 0 || ageNum > 130) {
-    return { error: 'Age must be a whole number from 0 to 130' };
+  const ageUnit = b.ageUnit === undefined || b.ageUnit === null || b.ageUnit === '' ? 'years' : b.ageUnit;
+  if (!['years', 'months', 'days'].includes(ageUnit)) {
+    return { error: 'Age unit must be years, months or days' };
+  }
+  // Normal ranges for babies change week by week, so "0 years" is not enough
+  const AGE_LIMIT = { years: [1, 130], months: [1, 59], days: [0, 90] };
+  const [minAge, maxAge] = AGE_LIMIT[ageUnit];
+  if (ageUnit === 'years' && ageNum === 0) {
+    return { error: 'For a baby under 1 year, enter the age in months or days' };
+  }
+  if (!Number.isInteger(ageNum) || ageNum < minAge || ageNum > maxAge) {
+    return { error: `Age in ${ageUnit} must be a whole number from ${minAge} to ${maxAge}` };
   }
 
   if (!['male', 'female', 'other'].includes(b.gender)) {
@@ -35,5 +45,5 @@ export const cleanPatient = (body) => {
     address = b.address.trim();
   }
 
-  return { data: { name, age: ageNum, gender: b.gender, phone, address } };
+  return { data: { name, age: ageNum, ageUnit, gender: b.gender, phone, address } };
 };

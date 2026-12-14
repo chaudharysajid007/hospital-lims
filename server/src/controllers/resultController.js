@@ -7,6 +7,8 @@ import { submitReport } from '../services/reportService.js';
 import { releaseIfBlocked } from '../utils/handBack.js';
 import { criticalLimits, criticalOf } from '../utils/critical.js';
 import { descriptiveFlagOf } from '../utils/descriptive.js';
+import { ageInDays } from '../utils/age.js';
+import { ageRangeFor, AGE_NOT_EXACT } from '../utils/ageRange.js';
 
 const has = (n) => n !== undefined && n !== null;
 
@@ -147,8 +149,10 @@ export const saveNumericDraft = async (req, res, next) => {
       return res.status(400).json({ message: 'No parameters are configured for this test yet' });
     }
 
-    const order = await Order.findById(ot.order).populate('patient', 'gender');
+    const order = await Order.findById(ot.order).populate('patient', 'gender age ageUnit createdAt');
     const gender = order.patient.gender;
+    // Age on the order date picks the child range, if the test has one
+    const ageDays = ageInDays(order.patient, order.createdAt);
 
     const seen = new Set();
     const numericValues = [];
@@ -176,14 +180,35 @@ export const saveNumericDraft = async (req, res, next) => {
         return res.status(400).json({ message: `Value for ${v.name} cannot be negative` });
       }
 
-      let { low, high } = pickRange(param, gender);
-      let flag = computeFlag(num, low, high);
+      let crit = criticalLimits(param);
+      let low;
+      let high;
+      let flag;
       let refNote;
-      if (sexSpecific(param) && gender !== 'male' && gender !== 'female' && !has(low) && !has(high)) {
-        ({ low, high, flag } = otherSexRange(param, num));
-        refNote = 'Depends on sex';
+      let refAge;
+      const child = ageRangeFor(param, ageDays);
+      if (child?.band) {
+        ({ low, high } = child.band);
+        flag = computeFlag(num, low, high);
+        refAge = child.band.label;
+        if (has(child.band.critLow) || has(child.band.critHigh)) {
+          crit = {
+            low: has(child.band.critLow) ? child.band.critLow : crit?.low,
+            high: has(child.band.critHigh) ? child.band.critHigh : crit?.high,
+          };
+        }
+      } else if (child?.unknown) {
+        // A baby saved as "0 years": no range fits every month of the first year
+        flag = 'none';
+        refAge = AGE_NOT_EXACT;
+      } else {
+        ({ low, high } = pickRange(param, gender));
+        flag = computeFlag(num, low, high);
+        if (sexSpecific(param) && gender !== 'male' && gender !== 'female' && !has(low) && !has(high)) {
+          ({ low, high, flag } = otherSexRange(param, num));
+          refNote = 'Depends on sex';
+        }
       }
-      const crit = criticalLimits(param);
       numericValues.push({
         name: param.name,
         unit: param.unit,
@@ -192,6 +217,7 @@ export const saveNumericDraft = async (req, res, next) => {
         refHigh: high,
         flag,
         refNote,
+        refAge,
         critLow: crit?.low,
         critHigh: crit?.high,
         critical: crit ? criticalOf(num, crit.low, crit.high) : undefined,

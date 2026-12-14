@@ -30,6 +30,8 @@ const numericValueSchema = new mongoose.Schema(
     refLow: { type: Number },
     refHigh: { type: Number },
     refNote: { type: String },
+    // Child range used: the age group it is for, like "2-5 years"
+    refAge: { type: String },
     flag: { type: String, enum: FLAGS, default: 'none' },
     // Critical limits used when this value was saved, and whether the value is past them
     critLow: { type: Number },

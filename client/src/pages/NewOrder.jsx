@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { useDialog } from '../context/DialogContext';
+import { ageLabel } from '../utils/age';
 
-const EMPTY = { name: '', age: '', gender: 'male', phone: '', address: '' };
+const EMPTY = { name: '', age: '', ageUnit: 'years', gender: 'male', phone: '', address: '' };
 
 export default function NewOrder() {
   const { confirm } = useDialog();
@@ -115,7 +116,7 @@ export default function NewOrder() {
 
         {patient ? (
           <div style={{ marginTop: 8 }}>
-            {patient.name} · {patient.patientId} · {patient.age} / {patient.gender}{' '}
+            {patient.name} · {patient.patientId} · {ageLabel(patient)} / {patient.gender}{' '}
             <button onClick={() => setPatient(null)} style={{ marginLeft: 8 }}>Change</button>
           </div>
         ) : (
@@ -140,7 +141,7 @@ export default function NewOrder() {
                   onClick={() => setPatient(p)}
                   style={{ padding: '8px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer' }}
                 >
-                  {p.name} · {p.patientId} · {p.age} / {p.gender} · {p.phone || '-'}
+                  {p.name} · {p.patientId} · {ageLabel(p)} / {p.gender} · {p.phone || '-'}
                 </div>
               ))}
 
@@ -157,16 +158,24 @@ export default function NewOrder() {
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                 />
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    style={{ flex: 1 }}
-                    type="number"
-                    min="0"
-                    max="130"
-                    placeholder="Age"
-                    required
-                    value={form.age}
-                    onChange={(e) => setForm({ ...form, age: e.target.value })}
-                  />
+                  <div style={{ flex: 1, display: 'flex', gap: 6 }}>
+                    <input
+                      style={{ flex: 1, minWidth: 0 }}
+                      type="number"
+                      min="0"
+                      max="130"
+                      placeholder="Age"
+                      required
+                      value={form.age}
+                      onChange={(e) => setForm({ ...form, age: e.target.value })}
+                    />
+                    {/* A baby's normal ranges change week by week, so their age goes in days or months */}
+                    <select value={form.ageUnit} onChange={(e) => setForm({ ...form, ageUnit: e.target.value })}>
+                      <option value="years">years</option>
+                      <option value="months">months</option>
+                      <option value="days">days</option>
+                    </select>
+                  </div>
                   <div style={{ flex: 1, display: 'flex', gap: 6 }}>
                     {['male', 'female', 'other'].map((g) => (
                       <button

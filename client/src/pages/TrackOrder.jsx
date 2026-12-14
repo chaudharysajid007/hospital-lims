@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
+import { ageLabel } from '../utils/age';
 
 const fmt = (d) =>
   d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', hour12: false }) : '-';
@@ -134,7 +135,7 @@ export default function TrackOrder() {
             </div>
             <p style={{ margin: '8px 0 0' }}>
               {detail.order.patient.name} · {detail.order.patient.patientId} ·{' '}
-              {detail.order.patient.age} / {detail.order.patient.gender}
+              {ageLabel(detail.order.patient)} / {detail.order.patient.gender}
             </p>
             <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
               Priority: {detail.order.priority} · Created {fmt(detail.order.createdAt)} by{' '}

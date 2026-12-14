@@ -21,7 +21,7 @@ export const trackOrders = async (req, res, next) => {
     const orders = await Order.find({
       $or: [{ orderId: pattern }, { patient: { $in: patients.map((p) => p._id) } }],
     })
-      .populate('patient', 'patientId name age gender')
+      .populate('patient', 'patientId name age ageUnit gender')
       .sort({ createdAt: -1 })
       .limit(30)
       .lean();

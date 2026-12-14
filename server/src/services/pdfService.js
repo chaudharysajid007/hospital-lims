@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { LAB } from '../config/lab.js';
+import { ageText } from '../utils/age.js';
 
 // Optional signature font. Without it the signature prints in Helvetica italic.
 const SIGNATURE_FONT = path.join(
@@ -36,6 +37,7 @@ const plainRange = (v) => {
 
 const rangeText = (v) => {
   const r = plainRange(v);
+  if (v.refAge) return r === '-' ? `(${v.refAge})` : `${r} (${v.refAge})`;
   if (!v.refNote) return r;
   return r === '-' ? v.refNote : `${r} (by sex)`;
 };
@@ -72,6 +74,7 @@ export const buildSnapshot = ({ reportId, version, createdAt, patient, order, re
     name: patient.name,
     patientId: patient.patientId,
     age: patient.age,
+    ageText: ageText(patient, order.createdAt),
     gender: patient.gender,
   },
   order: { orderId: order.orderId },
@@ -88,6 +91,7 @@ export const buildSnapshot = ({ reportId, version, createdAt, patient, order, re
         refLow: v.refLow,
         refHigh: v.refHigh,
         refNote: v.refNote,
+        refAge: v.refAge,
         range: rangeText(v),
         flag: flagOf(v),
         critical: v.critical === 'low' || v.critical === 'high' ? v.critical : undefined,
@@ -197,7 +201,7 @@ export const renderReportPdf = (snap, { approvedAt } = {}) =>
       cell(L + 280, y0 + 10, 'Patient ID', patient.patientId, 110);
       cell(L + 400, y0 + 10, 'Order ID', snap.order.orderId, 110);
       const gender = String(patient.gender || '');
-      cell(L + 12, row2, 'Age / Gender', `${patient.age} / ${gender.charAt(0).toUpperCase()}${gender.slice(1)}`, 255);
+      cell(L + 12, row2, 'Age / Gender', `${patient.ageText ?? patient.age} / ${gender.charAt(0).toUpperCase()}${gender.slice(1)}`, 255);
       cell(L + 280, row2, 'Report ID', reportLabel, 110);
       cell(L + 400, row2, 'Reported', fmt(snap.createdAt), 110);
       let y = y0 + h + 10;

@@ -13,9 +13,11 @@ export const createPatient = async (req, res, next) => {
   try {
     const v = cleanPatient(req.body);
     if (v.error) return res.status(400).json({ message: v.error });
-    const { name, age, gender, phone, address } = v.data;
+    const { name, age, ageUnit, gender, phone, address } = v.data;
 
-    const key = [name.toLowerCase(), age, gender, (phone || '').replace(/\D/g, '')].join('|');
+    // Years keep the old key, so a double tap right after this update is still caught
+    const ageKey = ageUnit === 'years' ? age : `${age} ${ageUnit}`;
+    const key = [name.toLowerCase(), ageKey, gender, (phone || '').replace(/\D/g, '')].join('|');
     let claim = null;
     for (let i = 0; i < 3 && !claim; i += 1) {
       try {
@@ -44,6 +46,7 @@ export const createPatient = async (req, res, next) => {
       patient = await createWithRetry(Patient, 'patientId', {
         name,
         age,
+        ...(ageUnit === 'years' ? {} : { ageUnit }),
         gender,
         phone,
         address,

@@ -33,6 +33,12 @@ const rangeText = ([lo, hi, bySex]) => {
   return t === '-' ? 'Depends on sex' : `${t} (by sex)`;
 };
 
+// A child range from the server, with the age group it is for
+const childRangeText = (c) => {
+  const t = rangeText([c.low, c.high]);
+  return t === '-' ? `(${c.label})` : `${t} (${c.label})`;
+};
+
 export default function ResultWorkspace() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -306,7 +312,7 @@ export default function ResultWorkspace() {
           </span>
         </div>
         <p style={{ margin: '8px 0 0' }}>
-          {patient.name} · {patient.patientId} · {patient.age} / {patient.gender}
+          {patient.name} · {patient.patientId} · {data.ageText ?? patient.age} / {patient.gender}
         </p>
         <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 13 }}>
           {test.order.orderId} · {test.testSnapshot.specimenType}
@@ -350,7 +356,7 @@ export default function ResultWorkspace() {
             </p>
           )}
           {parameters.map((p) => {
-            const range = pickRange(p, patient.gender);
+            const child = data.ageRefs?.[p.name];
             const flag = flags[p.name];
             const crit = crits[p.name] === 'low' || crits[p.name] === 'high' ? crits[p.name] : '';
             const abnormal = flag === 'high' || flag === 'low';
@@ -379,7 +385,7 @@ export default function ResultWorkspace() {
                 />
                 <div style={{ width: 70, color: 'var(--muted)', fontSize: 13 }}>{p.unit}</div>
                 <div style={{ width: 100, color: 'var(--muted)', fontSize: 13 }}>
-                  {rangeText(range)}
+                  {child ? childRangeText(child) : rangeText(pickRange(p, patient.gender))}
                 </div>
                 <div style={{ minWidth: 50, color, fontWeight: crit ? 700 : 600, fontSize: 12 }}>
                   {crit ? `CRITICAL ${crit.toUpperCase()}` : abnormal ? flag.toUpperCase() : ''}
