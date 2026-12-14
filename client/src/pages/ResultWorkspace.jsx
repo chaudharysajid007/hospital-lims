@@ -410,6 +410,8 @@ export default function ResultWorkspace() {
                 : f.refText || (f.normal || []).join(', ') || '-';
             const value = values[f.name] ?? '';
             const set = (x) => setValues((v) => ({ ...v, [f.name]: x }));
+            // A pick saved before the list changed (like 4-6): still shown, but it has to be picked again
+            const oldPick = f.kind === 'choice' && value !== '' && !(f.options || []).includes(value);
             return (
               <div key={f.name}>
                 {f.section && f.section !== data.fields[i - 1]?.section && (
@@ -445,6 +447,7 @@ export default function ResultWorkspace() {
                       {(f.options || []).map((o) => (
                         <option key={o} value={o}>{o}</option>
                       ))}
+                      {oldPick && <option value={value}>{value} (old choice)</option>}
                     </select>
                   )}
                   {f.kind === 'text' && (
@@ -463,6 +466,11 @@ export default function ResultWorkspace() {
                   <div style={{ minWidth: 50, color, fontWeight: 600, fontSize: 12 }}>
                     {bad ? flag.toUpperCase() : ''}
                   </div>
+                  {oldPick && !locked && (
+                    <div style={{ flexBasis: '100%', color: '#ef4444', fontSize: 13 }}>
+                      {value} is no longer a choice. Pick again before you save.
+                    </div>
+                  )}
                 </div>
               </div>
             );

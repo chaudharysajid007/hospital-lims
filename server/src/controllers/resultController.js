@@ -250,6 +250,20 @@ export const finalizeResult = async (req, res, next) => {
     if (type === 'numeric' || type === 'mixed') {
       const catalog = await TestCatalog.findById(ot.test);
       const params = (type === 'numeric' ? catalog?.parameters : catalog?.fields) || [];
+
+      // A pick saved before the list changed (like 4-6 for pus cells) must be picked again
+      if (type === 'mixed') {
+        const old = (result.mixedValues || []).filter((v) => {
+          const f = params.find((p) => p.name === v.name);
+          return f && f.kind === 'choice' && !(f.options || []).includes(v.value);
+        });
+        if (old.length > 0) {
+          return res.status(400).json({
+            code: 'OLD_CHOICE',
+            message: `No longer a choice, pick again and save: ${old.map((v) => `${v.name} (${v.value})`).join(', ')}`,
+          });
+        }
+      }
       const key = type === 'numeric' ? 'numericValues' : 'mixedValues';
       const done = new Set((result[key] || []).map((n) => n.name));
       const missing = params.map((p) => p.name).filter((name) => !done.has(name));

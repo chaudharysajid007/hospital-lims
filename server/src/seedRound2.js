@@ -10,6 +10,9 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import TestCatalog from './models/TestCatalog.js';
+import OrderTest from './models/OrderTest.js';
+import Result from './models/Result.js';
+import './models/Order.js';
 
 // A number with a normal range. null = no limit on that side.
 const number = (section, name, unit, refLow, refHigh) => {
@@ -32,7 +35,9 @@ const choice = (section, name, options, normal, unit, refText) => {
 const text = (section, name) => ({ section, name, kind: 'text' });
 
 const NIL_PLUS = ['Nil', 'Trace', '+', '++', '+++', '++++'];
-const HPF = ['Nil', '1-2', '2-4', '4-6', '6-8', '8-10', '10-15', '15-20', '20-30', '30-50', 'Numerous'];
+// Cells per high power field. No choice crosses a cut-off used below
+// (Nil, 2 or 5), so every pick is clearly normal or clearly ABNORMAL.
+const HPF = ['Nil', '1-2', '3-5', '6-10', '10-15', '15-20', '20-30', '30-50', 'Numerous'];
 const AMOUNT = ['Nil', 'Few', 'Moderate', 'Many'];
 
 const tests = [
@@ -54,7 +59,7 @@ const tests = [
       choice('Chemical', 'Blood', ['Nil', 'Trace', '+', '++', '+++'], ['Nil']),
       choice('Chemical', 'Nitrite', ['Negative', 'Positive'], ['Negative']),
       choice('Chemical', 'Leukocyte Esterase', ['Nil', 'Trace', '+', '++', '+++'], ['Nil']),
-      choice('Microscopic', 'Pus Cells', HPF, ['Nil', '1-2', '2-4'], '/HPF', '0-5'),
+      choice('Microscopic', 'Pus Cells', HPF, ['Nil', '1-2', '3-5'], '/HPF', '0-5'),
       choice('Microscopic', 'Red Blood Cells', HPF, ['Nil', '1-2'], '/HPF', '0-2'),
       choice('Microscopic', 'Epithelial Cells', AMOUNT, ['Nil', 'Few']),
       choice('Microscopic', 'Casts', ['Nil', 'Hyaline casts', 'Granular casts', 'RBC casts', 'WBC casts'], ['Nil']),
@@ -107,7 +112,7 @@ const tests = [
       number('Microscopic', 'Immotile', '%', null, null),
       number('Microscopic', 'Normal Forms', '%', 4, null),
       number('Microscopic', 'Vitality (Live Sperm)', '%', 54, null),
-      choice('Microscopic', 'Pus Cells', HPF, ['Nil', '1-2', '2-4'], '/HPF', '0-5'),
+      choice('Microscopic', 'Pus Cells', HPF, ['Nil', '1-2', '3-5'], '/HPF', '0-5'),
       choice('Microscopic', 'Red Blood Cells', HPF, ['Nil'], '/HPF', 'Nil'),
       choice('Microscopic', 'Agglutination', ['Nil', 'Present'], ['Nil']),
       text('Microscopic', 'Other Findings'),
@@ -146,5 +151,33 @@ for (const t of tests) {
 
 console.log(`Round 2: ${added} added, ${updated} updated, ${kept} already there and left alone`);
 console.log('Tests in catalog:', await TestCatalog.countDocuments());
+
+// Results that still hold a pick this file no longer offers (like Pus Cells 4-6).
+// Nothing is changed here. Finalized results keep what they were finalized with.
+// An open draft shows the old pick in red, and has to be picked again before it can be finalized.
+const open = [];
+let finalOld = 0;
+for (const t of tests) {
+  const catalog = await TestCatalog.findOne({ code: t.code, templateType: 'mixed' });
+  if (!catalog) continue;
+  const offered = new Map(catalog.fields.filter((f) => f.kind === 'choice').map((f) => [f.name, f.options]));
+  const ots = await OrderTest.find({ test: catalog._id }).select('_id order').populate('order', 'orderId');
+  const orderOf = new Map(ots.map((o) => [String(o._id), o.order?.orderId]));
+  const results = await Result.find({ orderTest: { $in: ots.map((o) => o._id) } }).select('orderTest status mixedValues');
+  for (const r of results) {
+    const old = (r.mixedValues || []).filter((v) => offered.has(v.name) && !offered.get(v.name).includes(v.value));
+    if (old.length === 0) continue;
+    if (r.status === 'final') {
+      finalOld++;
+      continue;
+    }
+    open.push(`${orderOf.get(String(r.orderTest)) || '?'} ${t.code}: ${old.map((v) => `${v.name} ${v.value}`).join(', ')}`);
+  }
+}
+if (finalOld > 0) console.log(`${finalOld} finalized result(s) use an old pick. They stay as they are.`);
+if (open.length > 0) {
+  console.log(`${open.length} open result(s) use an old pick. Pick again before finalizing:`);
+  for (const line of open) console.log(`  ${line}`);
+}
 
 await mongoose.disconnect();
