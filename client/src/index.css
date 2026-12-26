@@ -142,41 +142,6 @@ button:hover { border-color: var(--accent); }
   .content { padding: 14px; }
 }
 
-.login-wrap {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.login-card {
-  width: 100%;
-  max-width: 380px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 28px 24px;
-}
-
-.login-card h2 {
-  margin: 0 0 4px;
-  text-align: center;
-  letter-spacing: 0.3px;
-}
-
-.login-sub {
-  text-align: center;
-  color: var(--muted);
-  margin: 0 0 22px;
-  font-size: 14px;
-}
-
-.login-card input {
-  width: 100%;
-  margin-bottom: 12px;
-}
-
 .btn-primary {
   width: 100%;
   padding: 11px;
@@ -190,13 +155,6 @@ button:hover { border-color: var(--accent); }
   opacity: 0.6;
   cursor: default;
 }
-
-.login-error {
-  color: #ef4444;
-  margin: 0 0 12px;
-  font-size: 14px;
-}
-
 
 .dlg-overlay {
   position: fixed;
@@ -257,4 +215,229 @@ button:hover { border-color: var(--accent); }
 .dlg-ok:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* ---- Login page ---- */
+.lg-page {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 48px;
+  padding: 32px 96px;
+  color: #fff;
+  background: linear-gradient(135deg, #1e1b4b 0%, #164e63 60%, #134e4a 100%);
+}
+.lg-page::before,
+.lg-page::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.lg-page::before {
+  left: -100px;
+  bottom: -180px;
+  width: 560px;
+  height: 560px;
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.35), rgba(45, 212, 191, 0) 68%);
+}
+.lg-page::after {
+  right: 120px;
+  top: -200px;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.4), rgba(129, 140, 248, 0) 68%);
+}
+
+.lg-hero,
+.lg-card {
+  position: relative;
+  z-index: 1;
+}
+
+.lg-hero {
+  width: 520px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.lg-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.lg-logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #2dd4bf, #38bdf8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lg-title {
+  margin: 0;
+  font-size: 60px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.lg-lead {
+  margin: 0;
+  max-width: 420px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: #c7d2fe;
+}
+.lg-tubes-d { width: 300px; height: auto; }
+.lg-tubes-m { display: none; }
+
+.lg-card {
+  width: 410px;
+  max-width: 100%;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 24px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+}
+.lg-welcome {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.lg-sub {
+  margin: 0;
+  font-size: 15px;
+  color: #c7d2fe;
+}
+.lg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e0e7ff;
+}
+.lg-card input {
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  padding: 0 16px;
+  font-size: 16px;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+}
+.lg-card input::placeholder { color: #a9b6d6; }
+.lg-card input:focus,
+.lg-eye:focus-visible,
+.lg-btn:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 1px;
+}
+.lg-pw { position: relative; display: flex; }
+.lg-pw input { padding-right: 52px; }
+.lg-eye {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  width: 46px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #c7d2fe;
+  cursor: pointer;
+}
+.lg-error {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #ffd5d5;
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 10px;
+}
+.lg-btn {
+  height: 52px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #052e2b;
+  background: linear-gradient(90deg, #2dd4bf, #38bdf8);
+  box-shadow: 0 10px 24px rgba(45, 212, 191, 0.35);
+  cursor: pointer;
+}
+.lg-btn:disabled { opacity: 0.6; cursor: default; }
+
+@media (max-width: 860px) {
+  .lg-page {
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 24px;
+    padding: 48px 22px 32px;
+  }
+  .lg-hero { width: 100%; gap: 22px; }
+  .lg-headrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .lg-title { font-size: 38px; }
+  .lg-lead,
+  .lg-tubes-d { display: none; }
+  .lg-tubes-m { display: block; width: 120px; height: auto; flex: none; }
+  .lg-card { width: 100%; padding: 26px 22px; gap: 18px; border-radius: 22px; }
+  .lg-welcome { font-size: 22px; margin-bottom: 0; }
+  .lg-sub { display: none; }
+  .lg-card input { height: 52px; }
+  .lg-eye { height: 52px; }
+  .lg-btn { height: 54px; }
+}
+
+/* ---- Login test tube animation ---- */
+.lg-level { animation: lg-level ease-in-out infinite; }
+.lg-wave { animation: lg-wave linear infinite; }
+.lg-bub { animation: lg-bub ease-in infinite; opacity: 0; }
+
+@keyframes lg-level {
+  0%, 100% { transform: translateY(6px); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes lg-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-26px); }
+}
+@keyframes lg-bub {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 0.7; }
+  80% { opacity: 0.5; }
+  100% { transform: translateY(-26px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-level, .lg-wave { animation: none; }
+  .lg-bub { display: none; }
+}
+@media (max-width: 860px) {
+  .lg-tubes-m .lg-bub { display: none; }
 }
