@@ -188,18 +188,31 @@ export const listReports = async (req, res, next) => {
       return res.status(400).json({ message: `status must be one of: ${REPORT_STATUSES.join(', ')}` });
     }
 
-    const reports = await Report.find({ status })
-      .select('-versions.snapshot')
-      .populate({
-        path: 'order',
-        select: 'orderId patient',
-        populate: { path: 'patient', select: 'patientId name' },
-      })
-      .sort({ updatedAt: -1 })
-      .limit(100)
-      .lean();
+    const filter = { status };
+    if (req.query.approvedSince !== undefined) {
+      const raw = req.query.approvedSince;
+      const since = typeof raw === 'string' ? new Date(raw) : null;
+      if (!since || Number.isNaN(since.getTime())) {
+        return res.status(400).json({ message: 'approvedSince must be a valid date' });
+      }
+      filter.approvedAt = { $gte: since };
+    }
 
-    res.json({ status, count: reports.length, reports });
+    const [reports, total] = await Promise.all([
+      Report.find(filter)
+        .select('-versions.snapshot')
+        .populate({
+          path: 'order',
+          select: 'orderId patient',
+          populate: { path: 'patient', select: 'patientId name' },
+        })
+        .sort({ updatedAt: -1 })
+        .limit(100)
+        .lean(),
+      Report.countDocuments(filter),
+    ]);
+
+    res.json({ status, count: reports.length, total, reports });
   } catch (err) {
     next(err);
   }
