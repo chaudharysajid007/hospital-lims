@@ -2,7 +2,6 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Login from './pages/Login';
 import Layout from './components/Layout';
-import Home from './pages/Home';
 import TrackOrder from './pages/TrackOrder';
 import BatchReceiving from './pages/BatchReceiving';
 import WorkQueue from './pages/WorkQueue';
@@ -23,7 +22,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to={safeNext(location.search)} replace /> : <Login />} />
       <Route path="/" element={user ? <Layout /> : <Navigate to={`/login?next=${here}`} replace />}>
-        <Route index element={<Home />} />
+        <Route index element={<Navigate to="/track" />} />
         <Route path="new-order" element={<NewOrder />} />
         <Route path="track" element={<TrackOrder />} />
         <Route path="receiving" element={<BatchReceiving />} />

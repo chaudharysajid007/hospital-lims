@@ -3,7 +3,6 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const ICON = {
-  home: 'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',
   order: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M12 11v6 M9 14h6',
   track: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.3-4.3',
   receiving: 'M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z',
@@ -19,7 +18,6 @@ const ICON = {
 };
 
 const MENU = [
-  { to: '/', label: 'Home', icon: 'home', roles: ['super_admin', 'technician', 'receptionist'], end: true },
   { to: '/new-order', label: 'New Order', icon: 'order', roles: ['super_admin', 'receptionist'] },
   { to: '/track', label: 'Track Order', icon: 'track', roles: ['super_admin', 'technician', 'receptionist'] },
   { to: '/receiving', label: 'Batch Receiving', icon: 'receiving', roles: ['super_admin', 'technician'] },
@@ -74,7 +72,6 @@ export default function Layout() {
             <NavLink
               key={m.to}
               to={m.to}
-              end={m.end}
               className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
               onClick={() => setOpen(false)}
             >
