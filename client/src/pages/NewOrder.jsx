@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import { useDialog } from '../context/DialogContext';
 import { ageLabel } from '../utils/age';
@@ -9,7 +10,10 @@ export default function NewOrder() {
   const { confirm } = useDialog();
   const [q, setQ] = useState('');
   const [found, setFound] = useState(null);
-  const [patient, setPatient] = useState(null);
+  const location = useLocation();
+  // A patient picked on the Home page comes in already selected
+  const [patient, setPatient] = useState(location.state?.patient || null);
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [tests, setTests] = useState([]);
@@ -21,6 +25,11 @@ export default function NewOrder() {
   const [created, setCreated] = useState('');
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Forget the Home page's pick once it is used, so a refresh starts empty
+  useEffect(() => {
+    if (location.state?.patient) navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
     api
