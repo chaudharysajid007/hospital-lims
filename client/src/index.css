@@ -523,6 +523,12 @@ button:hover { border-color: var(--accent); }
 }
 
 @media (max-width: 520px) {
-  .user-meta { display: none; }
-  .user-chip { padding: 0 6px; }
+  .topbar { gap: 8px; }
+  .user-chip { gap: 8px; padding: 0 10px 0 5px; min-width: 0; }
+  .user-meta { min-width: 0; }
+  .user-name { font-size: 13px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .user-role { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .user-name { display: none; }
 }
