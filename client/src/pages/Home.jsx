@@ -50,13 +50,7 @@ const PLAN = {
 
 const GENERIC_NAMES = ['super admin', 'super_admin', 'admin', 'technician', 'receptionist'];
 
-const approvedToday = (reports) => {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  return reports.filter((r) => r.approvedAt && new Date(r.approvedAt) >= start);
-};
-
-const fmtCount = (n) => (n === null ? '–' : n >= 100 ? '100+' : String(n));
+const fmtCount = (n) => (n === null ? '–' : String(n));
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -82,7 +76,13 @@ export default function Home() {
     if (role !== 'receptionist') calls.queue = api.get('/queue');
     if (role === 'super_admin') calls.review = api.get('/reports');
     if (role === 'technician') calls.rejected = api.get('/reports');
-    if (role === 'receptionist') calls.ready = api.get('/reports');
+    if (role === 'receptionist') {
+      calls.ready = api.get('/reports');
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      // the server counts today's approvals itself, so the number does not depend on the 100-row list
+      calls.today = api.get('/reports', { params: { approvedSince: start.toISOString() } });
+    }
 
     const keys = Object.keys(calls);
     Promise.allSettled(keys.map((k) => calls[k])).then((res) => {
@@ -95,9 +95,9 @@ export default function Home() {
       });
       setFailed(bad);
       setCounts({
-        review: next.review?.count ?? null,
-        rejected: next.rejected?.count ?? null,
-        ready: next.ready ? approvedToday(next.ready.reports).length : null,
+        review: next.review?.total ?? next.review?.count ?? null,
+        rejected: next.rejected?.total ?? next.rejected?.count ?? null,
+        ready: next.today?.total ?? null,
         queue: next.queue?.count ?? null,
         processed: next.processed?.count ?? null,
       });
