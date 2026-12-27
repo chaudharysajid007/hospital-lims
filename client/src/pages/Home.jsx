@@ -3,145 +3,307 @@ import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { ageLabel } from '../utils/age';
 
-const PLAN = {
-  super_admin: {
-    cards: [
-      { key: 'review', label: 'Reports awaiting approval', to: '/reports', tone: 'amber' },
-      { key: 'queue', label: 'All open tests', to: '/queue', tone: 'blue' },
-      { key: 'processed', label: 'Processed today', to: '/processed', tone: 'green' },
-    ],
-    listTitle: 'Waiting for your approval',
-    listLink: { to: '/reports', label: 'Open Reports' },
-    actions: [
-      { to: '/reports', label: 'Review pending reports' },
-      { to: '/new-order', label: 'New order' },
-      { to: '/users', label: 'Manage users' },
-    ],
-  },
-  technician: {
-    cards: [
-      { key: 'queue', label: 'All open tests', to: '/queue', tone: 'blue' },
-      { key: 'rejected', label: 'Rejected reports to redo', to: '/reports', tone: 'red' },
-      { key: 'processed', label: 'Processed today', to: '/processed', tone: 'green' },
-    ],
-    listTitle: 'Next in your queue',
-    listLink: { to: '/queue', label: 'Open Work Queue' },
-    actions: [
-      { to: '/receiving', label: 'Receive samples' },
-      { to: '/queue', label: 'Start next test' },
-      { to: '/workspace', label: 'Result workspace' },
-    ],
-  },
-  receptionist: {
-    cards: [
-      { key: 'ready', label: 'Approved today', to: '/reports', tone: 'green' },
-      { key: 'processed', label: 'Processed today', to: '/processed', tone: 'blue' },
-    ],
-    listTitle: 'Recently approved reports',
-    listLink: { to: '/reports', label: 'Open Reports' },
-    actions: [
-      { to: '/new-order', label: 'New order' },
-      { to: '/track', label: 'Track an order' },
-      { to: '/reports', label: 'Download a report' },
-    ],
-  },
-};
+// One job per role: the next test, the reports to approve, or a patient search.
+// Everything else is in the sidebar.
 
 const GENERIC_NAMES = ['super admin', 'super_admin', 'admin', 'technician', 'receptionist'];
 
-const fmtCount = (n) => (n === null ? '–' : String(n));
+const fmtCount = (n) => (n === null || n === undefined ? '–' : String(n));
 
 const greeting = () => {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 };
 
-export default function Home() {
-  const { user } = useAuth();
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+};
+
+// Loads every call; a failed call leaves its key undefined and sets failed
+const loadAll = async (calls) => {
+  const keys = Object.keys(calls);
+  const res = await Promise.allSettled(keys.map((k) => calls[k]));
+  const data = {};
+  let failed = false;
+  res.forEach((r, i) => {
+    if (r.status === 'fulfilled') data[keys[i]] = r.value.data;
+    else failed = true;
+  });
+  return { data, failed };
+};
+
+function TechnicianHome({ user }) {
   const navigate = useNavigate();
-  const plan = PLAN[user.role];
-  const [counts, setCounts] = useState({});
-  const [rows, setRows] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [openError, setOpenError] = useState('');
+  const [tests, setTests] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    const role = user.role;
-    const calls = {
-      processed: api.get('/processed'),
-    };
-    if (role !== 'receptionist') calls.queue = api.get('/queue');
-    if (role === 'super_admin') calls.review = api.get('/reports');
-    if (role === 'technician') calls.rejected = api.get('/reports');
-    if (role === 'receptionist') {
-      calls.ready = api.get('/reports');
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      // the server counts today's approvals itself, so the number does not depend on the 100-row list
-      calls.today = api.get('/reports', { params: { approvedSince: start.toISOString() } });
-    }
-
-    const keys = Object.keys(calls);
-    Promise.allSettled(keys.map((k) => calls[k])).then((res) => {
-      if (!alive) return;
-      const next = {};
-      let bad = false;
-      res.forEach((r, i) => {
-        if (r.status === 'fulfilled') next[keys[i]] = r.value.data;
-        else bad = true;
-      });
-      setFailed(bad);
-      setCounts({
-        review: next.review?.total ?? next.review?.count ?? null,
-        rejected: next.rejected?.total ?? next.rejected?.count ?? null,
-        ready: next.today?.total ?? null,
-        queue: next.queue?.count ?? null,
-        processed: next.processed?.count ?? null,
-      });
-      const list =
-        role === 'technician'
-          ? (next.queue?.queue || [])
-              .filter((q) => q.status === 'received' || q.startedBy?._id === user.id)
-              .map((q) => ({
-              id: q._id,
-              to: `/workspace/${q._id}`,
-              needsOpen: q.status === 'received',
-              title: q.order?.patient?.name || '—',
-              sub: `${q.order?.orderId || ''} · ${q.testSnapshot?.name || ''}`,
-              badge: q.order?.priority === 'urgent' ? 'urgent' : q.status,
-              cta: q.status === 'received' ? 'Open' : 'Continue',
-            }))
-          : (next.review || next.ready || { reports: [] }).reports.map((r) => ({
-              id: r._id,
-              to: '/reports',
-              title: r.order?.patient?.name || '—',
-              sub: r.order?.orderId || '',
-              badge: r.status,
-              cta: role === 'super_admin' ? 'Review' : 'Download',
-            }));
-      setRows(list.slice(0, 5));
-    });
+    api
+      .get('/queue')
+      .then(({ data }) => {
+        if (!alive) return;
+        // Tests nobody has opened, and tests this technician already has open
+        setTests(
+          (data.queue || []).filter((q) => q.status === 'received' || q.startedBy?._id === user.id)
+        );
+      })
+      .catch(() => alive && setError('Could not load your queue. Try refreshing the page.'));
     return () => {
       alive = false;
     };
-  }, [user.role, user.id, reloadKey]);
+  }, [user.id, reloadKey]);
 
   // Same flow as the Work Queue page: a 'received' test must be opened first
-  const openRow = async (r) => {
-    setOpenError('');
+  const start = async (t) => {
+    if (busy) return;
+    setError('');
+    setBusy(true);
     try {
-      if (r.needsOpen) await api.post(`/queue/${r.id}/open`);
-      navigate(r.to);
+      if (t.status === 'received') await api.post(`/queue/${t._id}/open`);
+      navigate(`/workspace/${t._id}`);
     } catch (err) {
-      setOpenError(err.response?.data?.message || 'Could not open test');
+      setError(err.response?.data?.message || 'Could not open test');
       setReloadKey((k) => k + 1);
+    } finally {
+      setBusy(false);
     }
   };
 
-  if (!plan) return null;
+  const next = tests?.[0];
+  const later = tests ? tests.slice(1, 4) : [];
+  const label = (t) => (t.status === 'received' ? 'Start' : 'Continue');
+
+  return (
+    <>
+      {error && <div className="home-warn">{error}</div>}
+      {tests === null && !error && <p className="home-empty">Loading…</p>}
+      {tests && tests.length === 0 && (
+        <section className="card home-next">
+          <div className="home-next-main">
+            <span className="home-label">Next test</span>
+            <h3>Nothing in your queue</h3>
+            <span className="home-row-sub">New samples show here once they are received.</span>
+          </div>
+        </section>
+      )}
+      {next && (
+        <section className="card home-next" aria-labelledby="home-next-title">
+          <div className="home-next-main">
+            <span className="home-label">Next test</span>
+            <h3 id="home-next-title">{next.testSnapshot?.name || 'Test'}</h3>
+            <div className="home-next-meta">
+              <span>
+                {next.order?.patient?.name || '—'}
+                {next.order?.patient ? ` · ${ageLabel(next.order.patient)} / ${next.order.patient.gender}` : ''}
+              </span>
+              <span>{next.order?.orderId}</span>
+              <StatusBadge status={next.order?.priority === 'urgent' ? 'urgent' : next.status} />
+            </div>
+          </div>
+          <button className="home-btn home-btn-big" onClick={() => start(next)} disabled={busy}>
+            {label(next)}
+          </button>
+        </section>
+      )}
+      {later.length > 0 && (
+        <section className="card">
+          <h3 className="home-title">After this</h3>
+          <div className="home-list">
+            {later.map((t) => (
+              <div key={t._id} className="home-row">
+                <div className="home-row-main">
+                  <span className="home-row-title">{t.testSnapshot?.name}</span>
+                  <span className="home-row-sub">
+                    {t.order?.patient?.name || '—'} · {t.order?.orderId}
+                  </span>
+                </div>
+                {t.order?.priority === 'urgent' && <StatusBadge status="urgent" />}
+                <button className="home-act" onClick={() => start(t)} disabled={busy}>
+                  {label(t)}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function AdminHome() {
+  const [state, setState] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadAll({
+      review: api.get('/reports'),
+      approved: api.get('/reports', { params: { status: 'approved', approvedSince: startOfToday() } }),
+      processed: api.get('/processed'),
+    }).then((s) => alive && setState(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const d = state?.data || {};
+  const reports = d.review?.reports || [];
+  const stats = [
+    { label: 'Waiting for you', value: d.review?.total ?? d.review?.count, to: '/reports', tone: 'amber' },
+    { label: 'Approved today', value: d.approved?.total, to: '/reports', tone: 'green' },
+    { label: 'Processed today', value: d.processed?.count, to: '/processed', tone: 'blue' },
+  ];
+
+  return (
+    <>
+      {state?.failed && <div className="home-warn">Some numbers could not be loaded. Try refreshing the page.</div>}
+      <div className="home-stats">
+        {stats.map((s) => (
+          <Link key={s.label} to={s.to} className={`stat stat-${s.tone}`}>
+            <span className="stat-num">{state ? fmtCount(s.value) : '–'}</span>
+            <span className="stat-label">{s.label}</span>
+          </Link>
+        ))}
+      </div>
+      <section className="card">
+        <h3 className="home-title">Reports to approve</h3>
+        {!state && <p className="home-empty">Loading…</p>}
+        {state && reports.length === 0 && <p className="home-empty">Nothing is waiting for approval.</p>}
+        <div className="home-list">
+          {reports.slice(0, 6).map((r) => (
+            <div key={r._id} className="home-row">
+              <div className="home-row-main">
+                <span className="home-row-title">{r.order?.patient?.name || '—'}</span>
+                <span className="home-row-sub">{r.order?.orderId}</span>
+              </div>
+              <Link to="/reports" className="home-act">Review</Link>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ReceptionistHome() {
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState(null);
+  const [reports, setReports] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get('/reports')
+      .then(({ data }) => alive && setReports(data.reports || []))
+      .catch(() => alive && setReports([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const search = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      const { data } = await api.get('/patients', { params: { q } });
+      setFound(data.patients);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Search failed');
+    }
+  };
+
+  const download = async (orderId) => {
+    setError('');
+    try {
+      const res = await api.get(`/reports/${orderId}/pdf`, { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${orderId}-report.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      setError('Could not download the report.');
+    }
+  };
+
+  return (
+    <>
+      {error && <div className="home-warn">{error}</div>}
+      <section className="card home-search">
+        <label htmlFor="home-q" className="home-search-label">Find a patient</label>
+        <form onSubmit={search} className="home-search-form">
+          <input
+            id="home-q"
+            type="search"
+            placeholder="Name, patient ID or phone"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            autoComplete="off"
+          />
+          <button type="submit" className="home-btn" disabled={!q.trim()}>Search</button>
+        </form>
+        {found && found.length === 0 && (
+          <p className="home-empty">
+            No patient found. <Link to="/new-order">Register a new patient</Link>
+          </p>
+        )}
+        {found && found.length > 0 && (
+          <div className="home-list">
+            {found.slice(0, 5).map((p) => (
+              <div key={p._id} className="home-row">
+                <div className="home-row-main">
+                  <span className="home-row-title">{p.name}</span>
+                  <span className="home-row-sub">
+                    {p.patientId} · {ageLabel(p)} / {p.gender} · {p.phone || '-'}
+                  </span>
+                </div>
+                <button className="home-act" onClick={() => navigate('/new-order', { state: { patient: p } })}>
+                  New order
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="card">
+        <h3 className="home-title">Ready reports</h3>
+        {reports === null && <p className="home-empty">Loading…</p>}
+        {reports && reports.length === 0 && <p className="home-empty">No approved reports yet.</p>}
+        <div className="home-list">
+          {(reports || []).slice(0, 5).map((r) => (
+            <div key={r._id} className="home-row">
+              <div className="home-row-main">
+                <span className="home-row-title">{r.order?.patient?.name || '—'}</span>
+                <span className="home-row-sub">{r.order?.orderId}</span>
+              </div>
+              <button className="home-act" onClick={() => download(r.order?.orderId)} disabled={!r.order?.orderId}>
+                Download PDF
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+const VIEW = { technician: TechnicianHome, super_admin: AdminHome, receptionist: ReceptionistHome };
+
+export default function Home() {
+  const { user } = useAuth();
+  const View = VIEW[user.role];
+  if (!View) return null;
   const fullName = (user.name || '').trim();
   const first = GENERIC_NAMES.includes(fullName.toLowerCase()) ? '' : fullName.split(' ')[0];
 
@@ -151,68 +313,7 @@ export default function Home() {
         {greeting()}
         {first ? `, ${first}` : ''}
       </h2>
-      <p className="home-sub">Here is what needs attention right now.</p>
-
-      {openError && <div className="home-warn">{openError}</div>}
-      {failed && <div className="home-warn">Some numbers could not be loaded. Try refreshing the page.</div>}
-
-      <div className="home-cards">
-        {plan.cards.map((c) => (
-          <Link key={c.key} to={c.to} className={`stat stat-${c.tone}`}>
-            <span className="stat-num">{fmtCount(counts[c.key] ?? null)}</span>
-            <span className="stat-label">{c.label}</span>
-          </Link>
-        ))}
-      </div>
-
-      <div className="home-grid">
-        <section className="card">
-          <div className="home-head">
-            <h3>{plan.listTitle}</h3>
-            <Link to={plan.listLink.to} className="home-more">
-              {plan.listLink.label}
-            </Link>
-          </div>
-          {rows === null && <p className="home-empty">Loading…</p>}
-          {rows && rows.length === 0 && <p className="home-empty">Nothing here right now.</p>}
-          {rows &&
-            rows.map((r) =>
-              r.needsOpen !== undefined ? (
-                <button key={r.id} type="button" className="home-row" onClick={() => openRow(r)}>
-                  <div className="home-row-main">
-                    <span className="home-row-title">{r.title}</span>
-                    <span className="home-row-sub">{r.sub}</span>
-                  </div>
-                  <StatusBadge status={r.badge} />
-                  <span className="home-row-cta">{r.cta}</span>
-                </button>
-              ) : (
-              <Link key={r.id} to={r.to} className="home-row">
-                <div className="home-row-main">
-                  <span className="home-row-title">{r.title}</span>
-                  <span className="home-row-sub">{r.sub}</span>
-                </div>
-                <StatusBadge status={r.badge} />
-                <span className="home-row-cta">{r.cta}</span>
-              </Link>
-              )
-            )}
-        </section>
-
-        <section className="card">
-          <div className="home-head">
-            <h3>Quick actions</h3>
-          </div>
-          <div className="home-actions">
-            {plan.actions.map((a) => (
-              <Link key={a.label} to={a.to} className="home-action">
-                {a.label}
-                <span aria-hidden="true">→</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      </div>
+      <View user={user} />
     </div>
   );
 }
