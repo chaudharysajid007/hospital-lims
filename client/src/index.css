@@ -586,3 +586,4 @@ button.home-row:first-of-type { border-top: 0; }
 :root[data-theme='light'] .stat-blue { --stat: #1d4ed8; }
 :root[data-theme='light'] .stat-green { --stat: #15803d; }
 :root[data-theme='light'] .stat-red { --stat: #b91c1c; }
+:root[data-theme='light'] .home-warn { border-color: #b45309; color: #b45309; }

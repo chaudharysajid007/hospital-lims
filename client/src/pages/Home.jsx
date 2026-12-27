@@ -8,7 +8,7 @@ const PLAN = {
   super_admin: {
     cards: [
       { key: 'review', label: 'Reports awaiting approval', to: '/reports', tone: 'amber' },
-      { key: 'queue', label: 'Open tests in work queue', to: '/queue', tone: 'blue' },
+      { key: 'queue', label: 'All open tests', to: '/queue', tone: 'blue' },
       { key: 'processed', label: 'Processed today', to: '/processed', tone: 'green' },
     ],
     listTitle: 'Waiting for your approval',
@@ -21,7 +21,7 @@ const PLAN = {
   },
   technician: {
     cards: [
-      { key: 'queue', label: 'Open tests in work queue', to: '/queue', tone: 'blue' },
+      { key: 'queue', label: 'All open tests', to: '/queue', tone: 'blue' },
       { key: 'rejected', label: 'Rejected reports to redo', to: '/reports', tone: 'red' },
       { key: 'processed', label: 'Processed today', to: '/processed', tone: 'green' },
     ],
@@ -35,7 +35,7 @@ const PLAN = {
   },
   receptionist: {
     cards: [
-      { key: 'ready', label: 'Reports ready to download', to: '/reports', tone: 'green' },
+      { key: 'ready', label: 'Approved today', to: '/reports', tone: 'green' },
       { key: 'processed', label: 'Processed today', to: '/processed', tone: 'blue' },
     ],
     listTitle: 'Recently approved reports',
@@ -49,6 +49,12 @@ const PLAN = {
 };
 
 const GENERIC_NAMES = ['super admin', 'super_admin', 'admin', 'technician', 'receptionist'];
+
+const approvedToday = (reports) => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return reports.filter((r) => r.approvedAt && new Date(r.approvedAt) >= start);
+};
 
 const fmtCount = (n) => (n === null ? '–' : n >= 100 ? '100+' : String(n));
 
@@ -65,6 +71,7 @@ export default function Home() {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
   const [openError, setOpenError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -90,7 +97,7 @@ export default function Home() {
       setCounts({
         review: next.review?.count ?? null,
         rejected: next.rejected?.count ?? null,
-        ready: next.ready?.count ?? null,
+        ready: next.ready ? approvedToday(next.ready.reports).length : null,
         queue: next.queue?.count ?? null,
         processed: next.processed?.count ?? null,
       });
@@ -120,7 +127,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [user.role, user.id]);
+  }, [user.role, user.id, reloadKey]);
 
   // Same flow as the Work Queue page: a 'received' test must be opened first
   const openRow = async (r) => {
@@ -130,6 +137,7 @@ export default function Home() {
       navigate(r.to);
     } catch (err) {
       setOpenError(err.response?.data?.message || 'Could not open test');
+      setReloadKey((k) => k + 1);
     }
   };
 
