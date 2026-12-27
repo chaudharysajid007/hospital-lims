@@ -275,7 +275,7 @@ export default function ResultWorkspace() {
           <button
             onClick={finalize}
             disabled={busy || !result}
-            style={{ background: 'var(--accent)', color: '#fff' }}
+            style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
           >
             Finalize
           </button>

@@ -184,7 +184,7 @@ export default function Users() {
               <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>
             ))}
           </select>
-          <button type="submit" disabled={busy} style={{ background: 'var(--accent)', color: '#fff' }}>
+          <button type="submit" disabled={busy} style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}>
             {busy ? 'Saving...' : 'Create user'}
           </button>
         </form>

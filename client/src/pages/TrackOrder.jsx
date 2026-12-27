@@ -150,7 +150,7 @@ export default function TrackOrder() {
                   <button onClick={() => viewPdf(detail.order.orderId)}>Open PDF</button>
                   <button
                     onClick={() => downloadPdf(detail.order.orderId)}
-                    style={{ background: 'var(--accent)', color: '#fff' }}
+                    style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
                   >
                     Download PDF
                   </button>

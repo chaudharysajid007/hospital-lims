@@ -206,7 +206,7 @@ export default function NewOrder() {
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
                 />
-                <button type="submit" disabled={saving} style={{ background: 'var(--accent)', color: '#fff' }}>
+                <button type="submit" disabled={saving} style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}>
                   {saving ? 'Saving...' : 'Save patient'}
                 </button>
               </form>
@@ -285,7 +285,7 @@ export default function NewOrder() {
           <button
             onClick={createOrder}
             disabled={busy}
-            style={{ background: 'var(--accent)', color: '#fff' }}
+            style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
           >
             {busy ? 'Creating...' : `Create order (${selected.length} test${selected.length === 1 ? '' : 's'})`}
           </button>

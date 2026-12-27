@@ -195,7 +195,7 @@ export default function Reports() {
             {isRecep ? (
               <button
                 onClick={() => downloadPdf(r.order.orderId)}
-                style={{ background: 'var(--accent)', color: '#fff' }}
+                style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
               >
                 Download PDF
               </button>
@@ -223,7 +223,7 @@ export default function Reports() {
             <button
               onClick={create}
               disabled={busy}
-              style={{ background: 'var(--accent)', color: '#fff' }}
+              style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
             >
               {busy ? 'Creating...' : 'Create report'}
             </button>
@@ -292,7 +292,7 @@ export default function Reports() {
             {isRecep && report.status === 'approved' && (
               <button
                 onClick={() => downloadPdf(current)}
-                style={{ background: 'var(--accent)', color: '#fff' }}
+                style={{ background: 'var(--accent)', color: 'var(--accent-text)' }}
               >
                 Download PDF
               </button>

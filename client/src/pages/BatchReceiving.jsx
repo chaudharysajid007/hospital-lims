@@ -166,7 +166,7 @@ export default function BatchReceiving() {
             );
           })}
 
-          <button onClick={submit} disabled={busy} style={{ marginTop: 14, background: 'var(--accent)', color: '#fff' }}>
+          <button onClick={submit} disabled={busy} style={{ marginTop: 14, background: 'var(--accent)', color: 'var(--accent-text)' }}>
             {busy ? 'Saving...' : 'Submit decisions'}
           </button>
         </div>
