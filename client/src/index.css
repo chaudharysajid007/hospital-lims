@@ -580,3 +580,9 @@ button:hover { border-color: var(--accent); }
   .home-hello { font-size: 20px; }
   .home-row-cta { display: none; }
 }
+button.home-row { width: 100%; background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; font: inherit; text-align: left; cursor: pointer; }
+button.home-row:first-of-type { border-top: 0; }
+:root[data-theme='light'] .stat-amber { --stat: #b45309; }
+:root[data-theme='light'] .stat-blue { --stat: #1d4ed8; }
+:root[data-theme='light'] .stat-green { --stat: #15803d; }
+:root[data-theme='light'] .stat-red { --stat: #b91c1c; }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -48,6 +48,8 @@ const PLAN = {
   },
 };
 
+const GENERIC_NAMES = ['super admin', 'super_admin', 'admin', 'technician', 'receptionist'];
+
 const fmtCount = (n) => (n === null ? '–' : n >= 100 ? '100+' : String(n));
 
 const greeting = () => {
@@ -57,10 +59,12 @@ const greeting = () => {
 
 export default function Home() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const plan = PLAN[user.role];
   const [counts, setCounts] = useState({});
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [openError, setOpenError] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -92,13 +96,16 @@ export default function Home() {
       });
       const list =
         role === 'technician'
-          ? (next.queue?.queue || []).map((q) => ({
+          ? (next.queue?.queue || [])
+              .filter((q) => q.status === 'received' || q.startedBy?._id === user.id)
+              .map((q) => ({
               id: q._id,
               to: `/workspace/${q._id}`,
+              needsOpen: q.status === 'received',
               title: q.order?.patient?.name || '—',
               sub: `${q.order?.orderId || ''} · ${q.testSnapshot?.name || ''}`,
               badge: q.order?.priority === 'urgent' ? 'urgent' : q.status,
-              cta: 'Open',
+              cta: q.status === 'received' ? 'Open' : 'Continue',
             }))
           : (next.review || next.ready || { reports: [] }).reports.map((r) => ({
               id: r._id,
@@ -113,18 +120,32 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [user.role]);
+  }, [user.role, user.id]);
+
+  // Same flow as the Work Queue page: a 'received' test must be opened first
+  const openRow = async (r) => {
+    setOpenError('');
+    try {
+      if (r.needsOpen) await api.post(`/queue/${r.id}/open`);
+      navigate(r.to);
+    } catch (err) {
+      setOpenError(err.response?.data?.message || 'Could not open test');
+    }
+  };
 
   if (!plan) return null;
-  const first = (user.name || '').split(' ')[0];
+  const fullName = (user.name || '').trim();
+  const first = GENERIC_NAMES.includes(fullName.toLowerCase()) ? '' : fullName.split(' ')[0];
 
   return (
     <div className="home">
       <h2 className="home-hello">
-        {greeting()}, {first}
+        {greeting()}
+        {first ? `, ${first}` : ''}
       </h2>
       <p className="home-sub">Here is what needs attention right now.</p>
 
+      {openError && <div className="home-warn">{openError}</div>}
       {failed && <div className="home-warn">Some numbers could not be loaded. Try refreshing the page.</div>}
 
       <div className="home-cards">
@@ -147,7 +168,17 @@ export default function Home() {
           {rows === null && <p className="home-empty">Loading…</p>}
           {rows && rows.length === 0 && <p className="home-empty">Nothing here right now.</p>}
           {rows &&
-            rows.map((r) => (
+            rows.map((r) =>
+              r.needsOpen !== undefined ? (
+                <button key={r.id} type="button" className="home-row" onClick={() => openRow(r)}>
+                  <div className="home-row-main">
+                    <span className="home-row-title">{r.title}</span>
+                    <span className="home-row-sub">{r.sub}</span>
+                  </div>
+                  <StatusBadge status={r.badge} />
+                  <span className="home-row-cta">{r.cta}</span>
+                </button>
+              ) : (
               <Link key={r.id} to={r.to} className="home-row">
                 <div className="home-row-main">
                   <span className="home-row-title">{r.title}</span>
@@ -156,7 +187,8 @@ export default function Home() {
                 <StatusBadge status={r.badge} />
                 <span className="home-row-cta">{r.cta}</span>
               </Link>
-            ))}
+              )
+            )}
         </section>
 
         <section className="card">
