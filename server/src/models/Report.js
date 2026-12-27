@@ -47,6 +47,9 @@ const reportSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Speeds up the status and approved-today counts on the Home page
+reportSchema.index({ status: 1, approvedAt: 1 });
+
 reportSchema.pre('validate', async function () {
   if (this.reportId) return;
   const n = await nextSeq('report', () => highestUsed(mongoose.model('Report'), 'reportId'));
